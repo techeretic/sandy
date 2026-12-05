@@ -40,7 +40,8 @@ export type McpCallFailureReason =
   | "server-unreachable"
   | "transport"
   | "timeout"
-  | "protocol";
+  | "protocol"
+  | "cancelled";
 
 export class McpCallError extends Error {
   readonly server: string;
