@@ -11,6 +11,8 @@ import {
   guardedFetch,
   withRetry,
   resolveRetryPolicy,
+  tapTransport,
+  type McpMessageDirection,
   createTransport,
   type McpAuditSink,
   type McpCallRecord,
@@ -289,6 +291,76 @@ describe("McpClientManager", () => {
     expect(manager.connectedNames).toEqual([]);
     expect(() => manager.getServer("a")).toThrow(/unknown MCP server/);
     await a.close();
+  });
+});
+
+describe("onMessage raw JSON-RPC hook", () => {
+  it("sees every request, response and notification in order, both directions", async () => {
+    const a = await makeInMemoryServer("a", [{ name: "read_a" }]);
+    const seen: Array<[McpMessageDirection, string]> = [];
+    const manager = new McpClientManager([serverConfig("a", ["read_a"])], resolver, new NetworkGuard([]), {
+      retry: instantRetry,
+      transportFactory: () => a.transport,
+      onMessage: (dir, msg) => {
+        const m = msg as { method?: string; id?: number };
+        seen.push([dir, m.method ?? `result#${m.id}`]);
+      },
+    });
+    try {
+      await manager.connectAll();
+      await manager.callTool("a", "read_a", { q: 1 });
+      expect(seen).toEqual([
+        ["send", "initialize"],
+        ["receive", "result#0"],
+        ["send", "notifications/initialized"],
+        ["send", "tools/list"],
+        ["receive", "result#1"],
+        ["send", "tools/call"],
+        ["receive", "result#2"],
+      ]);
+    } finally {
+      await manager.close();
+      await a.close();
+    }
+  });
+
+  it("never reaches the wire for a refused call, and a throwing hook cannot break the connection", async () => {
+    const a = await makeInMemoryServer("a", [{ name: "read_a" }, { name: "secret_b" }]);
+    const methods: string[] = [];
+    const manager = new McpClientManager([serverConfig("a", ["read_a"])], resolver, new NetworkGuard([]), {
+      retry: instantRetry,
+      transportFactory: () => a.transport,
+      onMessage: (_dir, msg) => {
+        if ("method" in msg) methods.push(msg.method);
+        throw new Error("observer bug");
+      },
+    });
+    try {
+      await manager.connectAll();
+      await expect(manager.callTool("a", "secret_b")).rejects.toMatchObject({ reason: "tool-not-allowed" });
+      expect(methods).not.toContain("tools/call");
+      await expect(manager.callTool("a", "read_a", { ok: true })).resolves.toBeDefined();
+      expect(methods.filter((m) => m === "tools/call")).toHaveLength(1);
+    } finally {
+      await manager.close();
+      await a.close();
+    }
+  });
+
+  it("tapTransport is transparent: session id and close pass through", async () => {
+    let closed = false;
+    const inner: Transport = {
+      sessionId: "sess-1",
+      start: async () => {},
+      send: async () => {},
+      close: async () => {
+        closed = true;
+      },
+    };
+    const tapped = tapTransport(inner, () => {});
+    expect(tapped.sessionId).toBe("sess-1");
+    await tapped.close();
+    expect(closed).toBe(true);
   });
 });
 

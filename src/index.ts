@@ -63,6 +63,7 @@ export {
   type HealthSummary,
 } from "./mcp/manager.js";
 export { createTransport, guardedFetch } from "./mcp/transports.js";
+export { tapTransport, type McpMessageDirection, type McpMessageHook } from "./mcp/tap.js";
 export {
   ConfirmationRequiredError,
   FileManager,
