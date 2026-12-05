@@ -10,16 +10,27 @@ Get a first successful run in a few minutes. You'll build Sandy, point it at a c
 
 > **Why a sandbox?** Sandy's entire security model is "I only do what this boundary allows." At startup it detects the boundary, computes its effective capability manifest, and **fails closed** if it can't prove it's confined. Running it unsandboxed is exactly what it's built to prevent, so it will exit with code `4`.
 
-## 1. Get the code
+## 1. Install
+
+Sandy is the npm package **`@techeretic/sandy`** (not `sandy`, which is an unrelated package):
 
 ```bash
-git clone <your-sandy-repo-url> sandy
-cd sandy
-npm ci          # install dependencies
-npm run build   # compile to dist/
+npm install -g @techeretic/sandy          # from npm, once a release is published
+npm install -g github:techeretic/sandy    # straight from GitHub; dist/ is built during install
+sandy --version
 ```
 
-The CLI entry point is `node bin/sandy.js` (or `node dist/cli.js`). `sandy` is also declared as the package `bin`, so `npm link` gives you a global `sandy` command if you like.
+That gives you two commands: `sandy` (the CLI used below) and `sandy-mcp` (the stdio MCP server, see [Plugin mode](plugin.md)).
+
+Or work from a source checkout:
+
+```bash
+git clone https://github.com/techeretic/sandy.git
+cd sandy
+npm ci          # install dependencies and build dist/ (the prepare script)
+```
+
+From a checkout the CLI is `node bin/sandy.js` (or `node dist/cli.js`); the examples below use that form, and `sandy …` works the same once installed.
 
 ## 2. Write a config
 

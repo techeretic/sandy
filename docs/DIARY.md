@@ -589,3 +589,16 @@ Cut **v0.3.0** — a **minor** bump: on top of fixes it adds capability (MCP Reg
 - **What's in it:** PRs #51–#58 (the Seatbelt field-test findings) and #60 (the review + Linux re-verification above), plus docs (README Status, `docs/NEXT_STEPS.md`, `guide/security.md` detection note, test counts).
 - **Verification:** typecheck + build green; **387/387 tests**; CI (core + Docker/Firejail `boundary × mode` matrix + identity) green.
 - **Security:** the Docker-host detection fix closes a fail-open on Linux hosts running containers (affects ≤ v0.2.1); called out in the release notes and published as advisory **GHSA-vrfr-983g-7848** (high, CWE-693, patched in 0.3.0).
+
+### Installable npm package — `@techeretic/sandy`, 2026-12-05
+
+Made Sandy installable as a package (first step of the prathamesh.tools TOOL-62 list; the rest — a browser-safe MCP client entry, wider MCP coverage, a raw-message hook, a Streamable HTTP server mode — are separate work).
+
+- **Name.** The bare npm name `sandy` is taken by an unrelated package, so `npm install sandy` installs the wrong thing. Chose the scope **`@techeretic/sandy`** (matches the GitHub owner; scoped names can't be squatted or rejected as too similar to an existing package). The commands stay `sandy` and the new `sandy-mcp`. Unscoped fallbacks checked free on 2026-12-05: `sandy-mcp`, `sandy-ai`, `sandboxable`.
+- **package.json:** `private` removed; `publishConfig.access: public`; `repository` / `homepage` / `bugs` / `keywords`; `exports` adds `./package.json`; **`prepare: npm run build`** so git installs and `npm ci` produce `dist/` (dist/ stays gitignored).
+- **`bin/sandy-mcp.js`:** the stdio MCP server (plugin mode) as an installed command — `sandy-mcp [sandy.json]`, same entry as `node dist/plugin/mcp-server.js`. Needed because the module's direct-run guard compares `import.meta.url` with `argv[1]`, which never match through an npm bin symlink.
+- **`sandy --version`** now prints the package version (read from `../package.json`, valid from `src/` and `dist/`); it printed no number before.
+- **Tests:** `tests/package.test.ts` (+6): name/access/repository, prepare, both bins executable with a node shebang, the `npm pack --dry-run` file list (dist/bin/plugin/scripts + README/LICENSE only), one version across package/plugin manifest/runtime identities, `--version`.
+- **Verified by installing:** `npm pack` → install the tarball into an empty project: `sandy --version`, `sandy-mcp` and `sandy check` run (and fail closed on an invalid config), `import('@techeretic/sandy')` exposes the library API, `@techeretic/sandy/package.json` resolves. Same from git (`npm install git+file://…#chore/installable-package`), where `prepare` builds dist/ during install.
+- **Not done:** publishing to npm (needs the owner's npm login on the `@techeretic` scope). No version bump.
+- **Tests:** 393/393 (was 387, +6). No security change: nothing on the egress path, the enforcer or the File Manager moved.
