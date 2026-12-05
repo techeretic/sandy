@@ -611,3 +611,14 @@ Item 3 of the prathamesh.tools TOOL-62 list: a tool built on Sandy's MCP client 
 - **Wiring:** `McpClientOptions.onMessage` → every `ManagedServer`; the transport is tapped only when a hook is given (no hook, no wrapper).
 - **Invariants:** unchanged. The hook is opt-in and caller-owned — Sandy never logs what it sees (audit stays args-by-hash, AU-02); the allowlist refusal happens before the transport, so a refused call never reaches the hook or the wire (tested).
 - **Tests:** 396/396 (was 393, +3): message order for initialize → tools/list → tools/call; refused call not on the wire + throwing hook harmless; transparent wrapper.
+
+### Browser-safe MCP client entry — `@techeretic/sandy/client`, 2026-12-05
+
+Item 1 of the TOOL-62 list: Sandy's MCP client only ran in Node (`node:crypto` for the args hash, the stdio transport statically imported, the config loader and file audit logger on the path).
+
+- **`src/mcp/client.ts` — `SandyMcpClient`:** the policy for one server — allowlist (MCP-07), retries (MCP-11), explicit health (MCP-09), audit by hash (AU-01/02) — with the transport factory, audit sink and `onMessage` hook injected. Args hash via Web Crypto (`crypto.subtle`, same sha256 of the same canonical form, so audit hashes are unchanged; tested against `node:crypto`). `allowedTools: "all"` exists as an explicit library-caller choice for a general client (a tester); Sandy's config path always passes the explicit `allowed_tools` list.
+- **`src/mcp/http.ts`:** `createHttpTransport` (Streamable HTTP / SSE) with a **required** egress guard (`EgressGuard`, which `NetworkGuard` satisfies — `sandbox/network.ts` had no Node imports), `authHeaders` (oauth/mtls still fail closed) and `egressCheckedFetch`. `SecretSource` is the resolver interface (`SecretResolver` satisfies it).
+- **One gate:** `ManagedServer` now delegates to `SandyMcpClient` and only adds the Node parts (config-driven stdio/HTTP transport, stderr tail on a failed start); `createTransport`'s HTTP branch and `guardedFetch` reuse `http.ts`. Public API unchanged.
+- **`src/client.ts` → `exports["./client"]`.** Bundles with `--platform browser` without a single `node:` import (rolldown: 600 kB raw, 282 kB min, 78 kB gzip — mostly zod + ajv from the SDK).
+- **Version:** the client identity string moved from `managed-server.ts` to `CLIENT_INFO` in `src/mcp/client.ts`; `tests/package.test.ts` checks it there.
+- **Tests:** 407/407 (was 396, +11) — `tests/client-entry.test.ts` walks the `./client` import graph through Sandy's sources and the SDK and fails on any Node built-in / stdio / spawner / Node-only package (with a control that it does catch `transports.ts`), plus client behaviour (allowlist, audit hash, `"all"`, guard refusal before fetch, oauth fail-closed, `${REF}` bearer). Conformance (egress) green.

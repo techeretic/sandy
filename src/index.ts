@@ -63,6 +63,8 @@ export {
   type HealthSummary,
 } from "./mcp/manager.js";
 export { createTransport, guardedFetch } from "./mcp/transports.js";
+export { SandyMcpClient, CLIENT_INFO, hashArgs, type McpClientTarget, type SandyMcpClientOptions } from "./mcp/client.js";
+export { createHttpTransport, egressCheckedFetch, type EgressGuard, type HttpAuth, type HttpTransportOptions, type SecretSource } from "./mcp/http.js";
 export { tapTransport, type McpMessageDirection, type McpMessageHook } from "./mcp/tap.js";
 export {
   ConfirmationRequiredError,
