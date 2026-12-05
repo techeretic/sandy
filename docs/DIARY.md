@@ -651,3 +651,7 @@ Item 5 of the TOOL-62 list, the last one: Sandy's MCP server spoke only stdio, s
 - **Verified end to end:** built `bin/sandy-mcp.js sandy.json --http 127.0.0.1:7811 --allow-origin https://prathamesh.app -o audit.jsonl` with a real stdio MCP server behind it: preflight (204, expose + PNA headers), `initialize` (200, `mcp-session-id`), `mcp_ingress` lines in the JSONL, clean shutdown on SIGINT.
 - **Docs:** `guide/plugin.md` (HTTP section + browser-library example), `guide/cli.md`, README.
 - **Tests:** 425/425 (was 416, +9) in `tests/mcp-http.test.ts`: Sandy's own `./client` over HTTP (connect, list, call, audit fields); off-loopback and `*` refused; foreign origin 403 with no CORS; allowed origin preflight + session; Host rebinding 403; token 401/ok; 404/400 paths; unsandboxed start refused (`SandboxViolationError`); CLI usage errors.
+
+### Fix: global install from git, 2026-12-05
+
+Checking the install line for prathamesh.tools: `npm install -g github:techeretic/sandy` **fails** (`sh: tsc: not found` in `prepare`) — for a global git install npm runs `prepare` without devDependencies. A local `npm install github:techeretic/sandy` inside a project works (verified), as does clone + `npm ci && npm link` (verified: both commands on PATH, `sandy-mcp --http 0.0.0.0:1` exits 2). README / quickstart now give the clone + link line; `guide/development.md` explains why. Publishing to npm (`@techeretic/sandy`) makes `npm install -g @techeretic/sandy` the simple path; it needs the owner's npm login.

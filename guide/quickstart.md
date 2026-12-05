@@ -16,7 +16,7 @@ Sandy is the npm package **`@techeretic/sandy`** (not `sandy`, which is an unrel
 
 ```bash
 npm install -g @techeretic/sandy          # from npm, once a release is published
-npm install -g github:techeretic/sandy    # straight from GitHub; dist/ is built during install
+git clone https://github.com/techeretic/sandy && cd sandy && npm ci && npm link   # from GitHub
 sandy --version
 ```
 
