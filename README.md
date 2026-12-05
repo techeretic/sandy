@@ -58,7 +58,7 @@ flowchart TD
 
 ## Using Sandy
 
-**Install** — the package is `@techeretic/sandy` (the bare npm name `sandy` is an unrelated package). It provides two commands, `sandy` (the CLI) and `sandy-mcp` (the stdio MCP server used in plugin mode):
+**Install** — the package is `@techeretic/sandy` (the bare npm name `sandy` is an unrelated package). It provides two commands, `sandy` (the CLI) and `sandy-mcp` (the MCP server used in plugin mode — stdio, or Streamable HTTP on loopback with `--http`; see [Plugin mode](guide/plugin.md)):
 ```bash
 npm install -g @techeretic/sandy          # from npm, once a release is published
 npm install -g github:techeretic/sandy    # straight from GitHub (builds dist/ during install)

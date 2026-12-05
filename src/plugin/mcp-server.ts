@@ -195,6 +195,54 @@ export async function startSandyMcpServer(
   return server;
 }
 
+export interface SandyMcpHttpStartOptions {
+  host: string;
+  port: number;
+  allowedOrigins?: readonly string[];
+  token?: string;
+  /** Composition overrides (audit file, test doubles). */
+  plugin?: import("./state.js").SandyPluginOptions;
+}
+
+/**
+ * Build and start Sandy's MCP server over Streamable HTTP (decision #13).
+ * Same startup as stdio — `createSandy` runs the sandbox check and connects
+ * the fleet — then one MCP server per HTTP session over the shared API.
+ */
+export async function startSandyMcpHttpServer(
+  configPath: string,
+  options: SandyMcpHttpStartOptions,
+): Promise<{ http: import("./mcp-http.js").SandyMcpHttpServer; audit: import("../audit/logger.js").AuditLogger; close: () => Promise<void> }> {
+  const { SessionCache } = await import("./state.js");
+  const { SandyPluginAPI } = await import("./api.js");
+  const { SandyMcpHttpServer } = await import("./mcp-http.js");
+  const cache = new SessionCache(options.plugin ?? {});
+  const session = await cache.get(configPath);
+  const api = new SandyPluginAPI(session);
+  const http = new SandyMcpHttpServer({
+    createServer: () => createSandyMcpServer({ api }),
+    audit: session.sandy.audit,
+    host: options.host,
+    port: options.port,
+    ...(options.allowedOrigins ? { allowedOrigins: options.allowedOrigins } : {}),
+    ...(options.token !== undefined ? { token: options.token } : {}),
+  });
+  try {
+    await http.start();
+  } catch (err) {
+    await cache.closeAll();
+    throw err;
+  }
+  return {
+    http,
+    audit: session.sandy.audit,
+    close: async () => {
+      await http.close();
+      await cache.closeAll();
+    },
+  };
+}
+
 // Entry point: `node dist/plugin/mcp-server.js <sandy.json>`.
 // Guarded so importing this module (tests) never starts a server.
 import process from "node:process";

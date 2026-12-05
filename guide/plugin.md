@@ -16,7 +16,40 @@ npm ci          # also builds dist/ (prepare)
 ./plugin/install.sh --host codex --dir <your-codex-plugin-dir>
 ```
 
-With the npm package installed (`npm install -g @techeretic/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host, or for a stdio-to-HTTP bridge when a browser-based MCP client needs to reach it.
+With the npm package installed (`npm install -g @techeretic/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host.
+
+### Over HTTP (browser and remote-process clients)
+
+A client that can't spawn a stdio child — a browser-based MCP tester, a process in another container on the same host — can reach the same server over **Streamable HTTP**:
+
+```bash
+sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.app
+# or: sandy mcp -c sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.app
+```
+
+The endpoint is `http://127.0.0.1:7801/mcp`. The rules (decision #13 in `docs/DECISIONS.md`):
+
+- **Loopback only.** `127.0.0.1`, `localhost` or `::1`; anything else exits 2. The `Host` header must name that loopback address and port (DNS-rebinding guard).
+- **Browsers need an allowed origin.** Requests without an `Origin` (curl, Node, Sandy's own client) are accepted. A web page can connect only from an origin given with `--allow-origin` (exact, repeatable); others get 403 and no CORS headers. Allowed origins get `Access-Control-Expose-Headers: Mcp-Session-Id` and Chrome's Private Network Access header.
+- **Optional token.** `--token-env SANDY_MCP_TOKEN` requires `Authorization: Bearer $SANDY_MCP_TOKEN` on every request. Without it, any process on this machine can connect — Sandy says so at startup.
+- **Same startup, same tools.** The sandbox check, MCP fleet, allowlists, egress guard and audit log are exactly those of stdio mode; HTTP only changes how the host reaches Sandy.
+- **Audited.** Every request is an `mcp_ingress` audit event: method, path, origin, the JSON-RPC method names, status and a hash of the session id — never params or bodies (`-o audit.jsonl` to keep them).
+- Up to 32 concurrent sessions, 4 MiB per request. Stop with Ctrl-C (SIGINT) or SIGTERM.
+- **Where the browser can reach it.** Loopback means the loopback of the network namespace Sandy runs in. Under Firejail (default networking) or a `custom` boundary that shares the host's network, that is the host's `127.0.0.1` and a browser on the same machine connects directly. Inside a Docker container it is the container's own loopback, which `-p` port publishing does not forward to; run the container with host networking (`--network host`, Linux) or put a forwarder in front, and weigh that against the container's network isolation (Sandy's egress guard applies either way).
+
+### As a library in a browser
+
+`@techeretic/sandy/client` is Sandy's MCP client without Node built-ins: the same allowlist, retries, health and audit-by-hash, plus paginated lists, resources, prompts, progress, cancellation, logging, `list_changed`, re-initialization of an expired session, and an `onMessage` hook for every raw JSON-RPC message.
+
+```ts
+import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@techeretic/sandy/client";
+const client = new SandyMcpClient({
+  server: { name: "sandy", allowedTools: ["sandy.status"] },
+  transport: () => createHttpTransport({ url: "http://127.0.0.1:7801/mcp", guard: new NetworkGuard(["127.0.0.1:7801"]) }),
+  onMessage: (direction, message) => console.log(direction, message),
+});
+await client.connect();
+```
 
 The installer copies the plugin manifest + the built `dist/` into your host's plugin directory. The manifest (`plugin/.claude-plugin/plugin.json`) declares `sandy` as a stdio MCP server that runs `node dist/plugin/mcp-server.js` and reads `sandy.json` from the working directory (or `$SANDY_CONFIG`).
 
