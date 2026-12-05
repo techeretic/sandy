@@ -1,11 +1,10 @@
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServer } from "../config/schema.js";
 import type { SecretResolver } from "../config/loader.js";
 import type { AuditLogger } from "../audit/logger.js";
 import { NetworkEgressError, type NetworkGuard } from "../sandbox/network.js";
+import { createHttpTransport, egressCheckedFetch, type HttpAuth } from "./http.js";
 
 /**
  * Wrap any fetch implementation so that every request is checked against the
@@ -19,44 +18,11 @@ export function guardedFetch(
   inner: FetchLike = globalThis.fetch as FetchLike,
   audit?: AuditLogger,
 ): FetchLike {
-  return async (url: string | URL, init?: RequestInit) => {
-    const target = typeof url === "string" ? url : url.toString();
-    try {
-      guard.assert(target);
-    } catch (err) {
-      if (err instanceof NetworkEgressError && audit) {
-        audit.append("egress_blocked", { target, reason: err.reason });
-      }
-      throw err;
+  return egressCheckedFetch(guard, inner, (target, err) => {
+    if (err instanceof NetworkEgressError && audit) {
+      audit.append("egress_blocked", { target, reason: err.reason });
     }
-    return inner(url, init);
-  };
-}
-
-function authHeaders(server: McpServer, resolver: SecretResolver): Record<string, string> | undefined {
-  if (server.transport !== "sse" && server.transport !== "http") return undefined;
-  const auth = server.auth;
-  if (!auth) return undefined;
-  if (auth.type === "bearer") {
-    const token = auth.token ? resolver.resolve(auth.token) : undefined;
-    if (token === undefined) return undefined;
-    return { Authorization: `Bearer ${token}` };
-  }
-  if (auth.type === "api_key") {
-    const token = auth.token ? resolver.resolve(auth.token) : undefined;
-    if (token === undefined) return undefined;
-    return { Authorization: `Bearer ${token}` };
-  }
-  // oauth/mtls require the transport's own authProvider/mTLS-cert machinery,
-  // which is not wired up yet (a Phase 1 follow-up). Fail closed rather than
-  // silently connecting unauthenticated to a server the config says needs
-  // oauth/mtls — a config that validates must not produce a weaker runtime
-  // guarantee than it declares (MCP-10; GHSA-38wj-6mjh-2jf9).
-  throw new Error(
-    `MCP server "${server.name}": auth.type "${auth.type}" is not yet implemented ` +
-      `(oauth/mtls require the transport's own authProvider/certificate machinery). ` +
-      `Refusing to connect unauthenticated. Use "bearer" or "api_key" auth today, or omit auth.`,
-  );
+  });
 }
 
 const STDERR_TAIL_CHARS = 2048;
@@ -116,20 +82,15 @@ export function createTransport(
     return transport;
   }
 
-  const headers = authHeaders(server, resolver);
-  const fetchWithGuard = guardedFetch(guard, fetchImpl);
-
-  if (server.transport === "sse") {
-    return new SSEClientTransport(new URL(server.url), {
-      fetch: fetchWithGuard,
-      requestInit: headers ? { headers } : undefined,
-    });
-  }
-
-  // "http"
-  return new StreamableHTTPClientTransport(new URL(server.url), {
-    fetch: fetchWithGuard,
-    requestInit: headers ? { headers } : undefined,
+  // "sse" | "http": browser-safe, shared with the `./client` entry.
+  return createHttpTransport({
+    url: server.url,
+    kind: server.transport,
+    name: server.name,
+    guard,
+    fetch: fetchImpl,
+    resolver,
+    ...(server.auth ? { auth: server.auth as HttpAuth } : {}),
   });
 }
 

@@ -40,7 +40,7 @@ describe("npm package", () => {
     for (const f of [
       "package.json", "README.md", "LICENSE",
       "bin/sandy.js", "bin/sandy-mcp.js",
-      "dist/index.js", "dist/index.d.ts", "dist/cli.js", "dist/plugin/mcp-server.js",
+      "dist/index.js", "dist/index.d.ts", "dist/client.js", "dist/client.d.ts", "dist/cli.js", "dist/plugin/mcp-server.js",
       "plugin/.claude-plugin/plugin.json",
     ]) {
       expect(files.has(f), `${f} is packed (run npm run build first if dist/ is missing)`).toBe(true);
@@ -51,7 +51,7 @@ describe("npm package", () => {
   it("has one version: package, plugin manifest and both runtime identities", () => {
     const plugin = JSON.parse(readFileSync(path.join(root, "plugin/.claude-plugin/plugin.json"), "utf8"));
     expect(plugin.version).toBe(pkg.version);
-    for (const src of ["src/plugin/mcp-server.ts", "src/mcp/managed-server.ts"]) {
+    for (const src of ["src/plugin/mcp-server.ts", "src/mcp/client.ts"]) {
       const m = readFileSync(path.join(root, src), "utf8").match(/name: "sandy", version: "([^"]+)"/);
       expect(m?.[1], src).toBe(pkg.version);
     }
