@@ -63,7 +63,7 @@ function walk(entry: string): { files: Set<string>; packages: Set<string>; offen
   return { files, packages, offenders };
 }
 
-describe("@techeretic/sandy/client (browser-safe entry)", () => {
+describe("@pshetye/sandy/client (browser-safe entry)", () => {
   const graph = walk(path.join(root, "src/client.ts"));
 
   it("imports no Node built-in, stdio transport or process spawner anywhere in its graph", () => {

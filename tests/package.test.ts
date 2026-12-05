@@ -12,7 +12,7 @@ const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 
 describe("npm package", () => {
   it("is publishable under its scoped name", () => {
-    expect(pkg.name).toBe("@techeretic/sandy");
+    expect(pkg.name).toBe("@pshetye/sandy");
     expect(pkg.private).toBeUndefined();
     expect(pkg.publishConfig).toEqual({ access: "public" });
     expect(pkg.license).toBe("Apache-2.0");

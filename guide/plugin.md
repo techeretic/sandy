@@ -16,7 +16,7 @@ npm ci          # also builds dist/ (prepare)
 ./plugin/install.sh --host codex --dir <your-codex-plugin-dir>
 ```
 
-With the npm package installed (`npm install -g @techeretic/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host.
+With the npm package installed (`npm install -g @pshetye/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host.
 
 ### Over HTTP (browser and remote-process clients)
 
@@ -39,10 +39,10 @@ The endpoint is `http://127.0.0.1:7801/mcp`. The rules (decision #13 in `docs/DE
 
 ### As a library in a browser
 
-`@techeretic/sandy/client` is Sandy's MCP client without Node built-ins: the same allowlist, retries, health and audit-by-hash, plus paginated lists, resources, prompts, progress, cancellation, logging, `list_changed`, re-initialization of an expired session, and an `onMessage` hook for every raw JSON-RPC message.
+`@pshetye/sandy/client` is Sandy's MCP client without Node built-ins: the same allowlist, retries, health and audit-by-hash, plus paginated lists, resources, prompts, progress, cancellation, logging, `list_changed`, re-initialization of an expired session, and an `onMessage` hook for every raw JSON-RPC message.
 
 ```ts
-import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@techeretic/sandy/client";
+import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@pshetye/sandy/client";
 const client = new SandyMcpClient({
   server: { name: "sandy", allowedTools: ["sandy.status"] },
   transport: () => createHttpTransport({ url: "http://127.0.0.1:7801/mcp", guard: new NetworkGuard(["127.0.0.1:7801"]) }),
