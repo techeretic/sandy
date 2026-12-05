@@ -15,7 +15,7 @@ For contributors and anyone building on top of the codebase.
 | `npm ci` | Install the locked dependencies, then build `dist/` (the `prepare` script). |
 | `npm run build` | Compile `src/` → `dist/` (`tsconfig.build.json`). |
 | `npm run typecheck` | Type-check without emitting. |
-| `npm test` | Run the full Vitest suite (407 tests). |
+| `npm test` | Run the full Vitest suite (416 tests). |
 | `npm run test:watch` | Vitest in watch mode. |
 | `npm run test:conformance` | In-process conformance (no Docker needed). |
 | `npm run conformance` | In-process + Docker egress + Docker/Firejail sandbox matrix. |

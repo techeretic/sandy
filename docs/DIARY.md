@@ -622,3 +622,14 @@ Item 1 of the TOOL-62 list: Sandy's MCP client only ran in Node (`node:crypto` f
 - **`src/client.ts` → `exports["./client"]`.** Bundles with `--platform browser` without a single `node:` import (rolldown: 600 kB raw, 282 kB min, 78 kB gzip — mostly zod + ajv from the SDK).
 - **Version:** the client identity string moved from `managed-server.ts` to `CLIENT_INFO` in `src/mcp/client.ts`; `tests/package.test.ts` checks it there.
 - **Tests:** 407/407 (was 396, +11) — `tests/client-entry.test.ts` walks the `./client` import graph through Sandy's sources and the SDK and fails on any Node built-in / stdio / spawner / Node-only package (with a control that it does catch `transports.ts`), plus client behaviour (allowlist, audit hash, `"all"`, guard refusal before fetch, oauth fail-closed, `${REF}` bearer). Conformance (egress) green.
+
+### Wider MCP client coverage, 2026-12-05
+
+Item 2 of the TOOL-62 list: `SandyMcpClient` covered only connect / tools/list / tools/call.
+
+- **Pagination:** `listTools` / `listResources` / `listResourceTemplates` / `listPrompts` follow `nextCursor` (bounded at `MAX_PAGES` = 1000; a repeated cursor is a protocol error). `connect()` now validates the allowlist against every page — before, a tool on page 2 read as "missing".
+- **Resources + prompts:** `readResource`, `subscribeResource`, `getPrompt`, behind their **own** gates on the target — `allowedResources` (exact URI or `prefix*`) and `allowedPrompts` — which **default to none** (fail closed). Listing stays ungated (discovery, like tools/list). Refusals happen before the wire; reads are audited like calls (`tool: "resources/read"` / `"prompts/get:<name>"`, args — including the URI — by hash only). Sandy's config has no such fields yet, so `ManagedServer` (the orchestrator path) can't read resources or prompts: no policy change for Sandy itself.
+- **Progress + cancellation:** `callTool` / `readResource` / `getPrompt` take `{ signal, onProgress, timeoutMs, resetTimeoutOnProgress }`. An abort sends `notifications/cancelled`, fails with the new reason `"cancelled"`, is never retried and doesn't mark the server degraded.
+- **Logging + notifications:** `setLoggingLevel`, `ping`; `onLog`, `onListChanged("tools"|"resources"|"prompts")`, `onResourceUpdated`. Observer exceptions are swallowed.
+- **Expired session:** a Streamable HTTP 404 on a request that carried an `Mcp-Session-Id` re-initializes once (shared by concurrent callers) and re-sends; the server rejected the original unseen, so it never runs twice (tested over real HTTP). `onReinitialized` reports it.
+- **Tests:** 416/416 (was 407, +9) in `tests/mcp-coverage.test.ts`.

@@ -13,7 +13,24 @@
  *   });
  *   await client.connect();
  */
-export { SandyMcpClient, CLIENT_INFO, hashArgs, type McpClientTarget, type SandyMcpClientOptions } from "./mcp/client.js";
+export {
+  SandyMcpClient,
+  CLIENT_INFO,
+  MAX_PAGES,
+  hashArgs,
+  type McpClientTarget,
+  type McpLogEntry,
+  type McpRequestOptions,
+  type SandyMcpClientOptions,
+  type GetPromptResult,
+  type LoggingLevel,
+  type Progress,
+  type Prompt,
+  type ReadResourceResult,
+  type Resource,
+  type ResourceTemplate,
+  type Tool,
+} from "./mcp/client.js";
 export {
   createHttpTransport,
   egressCheckedFetch,
