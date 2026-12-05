@@ -1,11 +1,11 @@
 /**
- * `@techeretic/sandy/client` — Sandy's MCP client, safe to bundle for a
+ * `@pshetye/sandy/client` — Sandy's MCP client, safe to bundle for a
  * browser. No Node built-ins, no stdio, no config loader, no file audit log:
  * the transport, audit sink and secret resolver are injected. The Node entry
- * (`@techeretic/sandy`) adds stdio servers, config-driven fleets and the
+ * (`@pshetye/sandy`) adds stdio servers, config-driven fleets and the
  * JSONL audit log on top of the same client.
  *
- *   import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@techeretic/sandy/client";
+ *   import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@pshetye/sandy/client";
  *   const url = "http://127.0.0.1:7801/mcp";
  *   const client = new SandyMcpClient({
  *     server: { name: "local", allowedTools: ["sandy.status"] },

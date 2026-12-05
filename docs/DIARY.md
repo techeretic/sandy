@@ -655,3 +655,9 @@ Item 5 of the TOOL-62 list, the last one: Sandy's MCP server spoke only stdio, s
 ### Fix: global install from git, 2026-12-05
 
 Checking the install line for prathamesh.tools: `npm install -g github:techeretic/sandy` **fails** (`sh: tsc: not found` in `prepare`) — for a global git install npm runs `prepare` without devDependencies. A local `npm install github:techeretic/sandy` inside a project works (verified), as does clone + `npm ci && npm link` (verified: both commands on PATH, `sandy-mcp --http 0.0.0.0:1` exits 2). README / quickstart now give the clone + link line; `guide/development.md` explains why. Publishing to npm (`@techeretic/sandy`) makes `npm install -g @techeretic/sandy` the simple path; it needs the owner's npm login.
+
+### Release — v0.4.0, published as `@pshetye/sandy`, 2026-12-05
+
+- **Rename:** the `techeretic` name on npm is taken by someone else, so the package moves from `@techeretic/sandy` (never published) to **`@pshetye/sandy`**, the owner's npm user scope. Commands (`sandy`, `sandy-mcp`) and the GitHub repo are unchanged; `tests/package.test.ts` checks the new name.
+- **Version 0.3.0 → 0.4.0** (minor: new capability — Streamable HTTP server mode, the `./client` entry, wider client coverage) in `package.json`, `package-lock.json` (top + root package), `plugin/.claude-plugin/plugin.json` and both runtime identities (`src/plugin/mcp-server.ts`, `CLIENT_INFO` in `src/mcp/client.ts`).
+- README Status and `docs/NEXT_STEPS.md` updated. 425/425 tests.
