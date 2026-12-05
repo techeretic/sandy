@@ -61,7 +61,7 @@ flowchart TD
 **Install** — the package is `@techeretic/sandy` (the bare npm name `sandy` is an unrelated package). It provides two commands, `sandy` (the CLI) and `sandy-mcp` (the MCP server used in plugin mode — stdio, or Streamable HTTP on loopback with `--http`; see [Plugin mode](guide/plugin.md)):
 ```bash
 npm install -g @techeretic/sandy          # from npm, once a release is published
-npm install -g github:techeretic/sandy    # straight from GitHub (builds dist/ during install)
+git clone https://github.com/techeretic/sandy && cd sandy && npm ci && npm link   # from GitHub
 ```
 From a source checkout, `npm ci` installs and builds (`prepare`); the examples below use `node bin/sandy.js`, which is the same as `sandy`. Run from **inside a sandbox** (Sandy refuses to start without a boundary).
 
