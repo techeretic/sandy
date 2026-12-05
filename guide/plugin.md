@@ -35,6 +35,7 @@ The endpoint is `http://127.0.0.1:7801/mcp`. The rules (decision #13 in `docs/DE
 - **Same startup, same tools.** The sandbox check, MCP fleet, allowlists, egress guard and audit log are exactly those of stdio mode; HTTP only changes how the host reaches Sandy.
 - **Audited.** Every request is an `mcp_ingress` audit event: method, path, origin, the JSON-RPC method names, status and a hash of the session id — never params or bodies (`-o audit.jsonl` to keep them).
 - Up to 32 concurrent sessions, 4 MiB per request. Stop with Ctrl-C (SIGINT) or SIGTERM.
+- **Where the browser can reach it.** Loopback means the loopback of the network namespace Sandy runs in. Under Firejail (default networking) or a `custom` boundary that shares the host's network, that is the host's `127.0.0.1` and a browser on the same machine connects directly. Inside a Docker container it is the container's own loopback, which `-p` port publishing does not forward to; run the container with host networking (`--network host`, Linux) or put a forwarder in front, and weigh that against the container's network isolation (Sandy's egress guard applies either way).
 
 ### As a library in a browser
 
