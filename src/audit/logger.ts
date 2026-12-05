@@ -36,7 +36,10 @@ export type AuditEventType =
   // permitted egress exception — recorded with the content hash so the dial
   // and its bytes are auditable) and the staged/apply decision.
   | "import_fetch"
-  | "import_staged";
+  | "import_staged"
+  // `sandy mcp --http` (decision #13): every HTTP request to the MCP server —
+  // method, path, origin, JSON-RPC method names, status. Never params.
+  | "mcp_ingress";
 
 export interface AuditEvent {
   /**

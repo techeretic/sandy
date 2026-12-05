@@ -16,6 +16,7 @@ sandy <verb> [options]
 | `run <request.json\|template>` | Run a request file **or** a saved template. |
 | `ask "<goal>"` | (Standalone) Ask the bundled model to plan, run, report, and narrate. |
 | `serve` | (Standalone) Run the long-lived, loopback-only REST + SSE service. |
+| `mcp [sandy.json]` | (Plugin) Run Sandy's MCP server: stdio by default; `--http 127.0.0.1:PORT` serves Streamable HTTP on loopback (`--allow-origin <origin>` for browser pages, `--token-env <VAR>` to require a bearer token). Same as `sandy-mcp`. See [Plugin mode](plugin.md#over-http-browser-and-remote-process-clients). |
 | `import <url\|file\|->` | Validate + stage an MCP server manifest. **Staged by default** — nothing touches live config until you review and `--apply`. |
 
 `run` target resolution (fail-closed): a path that **exists as a file** is always the request file. Otherwise the name is tried against the configured template registry — and only an exact match runs as a template. An unknown name that is neither a file nor a template is a **usage error**, never a silent guess.

@@ -633,3 +633,21 @@ Item 2 of the TOOL-62 list: `SandyMcpClient` covered only connect / tools/list /
 - **Logging + notifications:** `setLoggingLevel`, `ping`; `onLog`, `onListChanged("tools"|"resources"|"prompts")`, `onResourceUpdated`. Observer exceptions are swallowed.
 - **Expired session:** a Streamable HTTP 404 on a request that carried an `Mcp-Session-Id` re-initializes once (shared by concurrent callers) and re-sends; the server rejected the original unseen, so it never runs twice (tested over real HTTP). `onReinitialized` reports it.
 - **Tests:** 416/416 (was 407, +9) in `tests/mcp-coverage.test.ts`.
+
+### MCP server over Streamable HTTP — `sandy mcp --http`, 2026-12-05
+
+Item 5 of the TOOL-62 list, the last one: Sandy's MCP server spoke only stdio, so a browser-based MCP client (the prathamesh.tools MCP Server Tester) needed a separate stdio-to-HTTP bridge. Decision first: **#13 in `docs/DECISIONS.md`** (also logged as Jira TOOL-63).
+
+- **`src/plugin/mcp-http.ts` — `SandyMcpHttpServer`:** plain `node:http` + the SDK's `StreamableHTTPServerTransport`, one MCP server per session over the shared `SandyPluginAPI`. Endpoint `/mcp`.
+  - loopback bind only, refused otherwise (`McpHttpBindError` → exit 2, no override);
+  - `Host` must be a loopback name on the bound port (DNS rebinding);
+  - no `Origin` → accepted; a browser origin only if it is the server's own or an exact `--allow-origin` (and `*` is rejected); CORS headers, `Access-Control-Expose-Headers: Mcp-Session-Id` and `Access-Control-Allow-Private-Network` only for allowed origins;
+  - optional `--token-env VAR` → bearer token (constant-time compare);
+  - 32 sessions, 4 MiB bodies; unknown session → 404 (so clients re-initialize), no session and not `initialize` → 400;
+  - every request → `mcp_ingress` audit event: method, path, origin, JSON-RPC method names, status, sha256-prefix of the session id, duration. Never params or bodies. Transcript renders it.
+- **Startup:** `startSandyMcpHttpServer` goes through the same `SessionCache` → `createSandy` path as stdio, so the sandbox check, fleet connect, allowlists, `NetworkGuard` and audit log are identical. Egress is unchanged — the HTTP server never dials out.
+- **CLI:** new verb `sandy mcp [sandy.json] [--http host:port] [--allow-origin o]… [--token-env VAR]`; `sandy-mcp` with any flag delegates to it (bare `sandy-mcp [sandy.json]` is still stdio). The flags are refused on other verbs. Graceful SIGINT/SIGTERM shutdown.
+- **Known limit:** the plugin's in-band progress collector assumes one tool call at a time; two HTTP sessions running `sandy.gather` at once may interleave their progress lines (results are unaffected).
+- **Verified end to end:** built `bin/sandy-mcp.js sandy.json --http 127.0.0.1:7811 --allow-origin https://prathamesh.app -o audit.jsonl` with a real stdio MCP server behind it: preflight (204, expose + PNA headers), `initialize` (200, `mcp-session-id`), `mcp_ingress` lines in the JSONL, clean shutdown on SIGINT.
+- **Docs:** `guide/plugin.md` (HTTP section + browser-library example), `guide/cli.md`, README.
+- **Tests:** 425/425 (was 416, +9) in `tests/mcp-http.test.ts`: Sandy's own `./client` over HTTP (connect, list, call, audit fields); off-loopback and `*` refused; foreign origin 403 with no CORS; allowed origin preflight + session; Host rebinding 403; token 401/ok; 404/400 paths; unsandboxed start refused (`SandboxViolationError`); CLI usage errors.

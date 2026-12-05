@@ -46,7 +46,13 @@ export const EXIT = {
 } as const;
 
 interface ParsedArgs {
-  verb?: "check" | "run" | "ask" | "serve" | "import";
+  verb?: "check" | "run" | "ask" | "serve" | "import" | "mcp";
+  /** `mcp --http HOST:PORT` (decision #13). */
+  mcpHttp?: string;
+  /** `mcp --allow-origin <origin>` (repeatable). */
+  mcpOrigins?: string[];
+  /** `mcp --token-env <VAR>`: env var holding the bearer token. */
+  mcpTokenEnv?: string;
   /** The `run` target: a request file path or a template name (issue #15). */
   runTarget?: string;
   goal?: string;
@@ -128,6 +134,17 @@ function parseArgs(argv: string[]): ParsedArgs {
         i = (r.next ?? i + 1) - 1;
         break;
       }
+      case "--http":
+      case "--allow-origin":
+      case "--token-env": {
+        const r = takeValue(a, argv, i);
+        if (r.error || r.value === undefined) return { ...out, error: r.error ?? `option ${a} requires a value` };
+        if (a === "--http") out.mcpHttp = r.value;
+        else if (a === "--allow-origin") out.mcpOrigins = [...(out.mcpOrigins ?? []), r.value];
+        else out.mcpTokenEnv = r.value;
+        i = (r.next ?? i + 1) - 1;
+        break;
+      }
       case "--yes":
         out.importYes = true;
         break;
@@ -169,11 +186,12 @@ function parseArgs(argv: string[]): ParsedArgs {
     verb !== "run" &&
     verb !== "ask" &&
     verb !== "serve" &&
-    verb !== "import"
+    verb !== "import" &&
+    verb !== "mcp"
   ) {
     return {
       ...out,
-      error: `unknown verb: ${verb} (expected '${CLI_NAME} check', '${CLI_NAME} run', '${CLI_NAME} ask', '${CLI_NAME} serve', or '${CLI_NAME} import')`,
+      error: `unknown verb: ${verb} (expected '${CLI_NAME} check', '${CLI_NAME} run', '${CLI_NAME} ask', '${CLI_NAME} serve', '${CLI_NAME} import', or '${CLI_NAME} mcp')`,
     };
   }
   out.verb = verb;
@@ -191,6 +209,10 @@ function parseArgs(argv: string[]): ParsedArgs {
       // The goal is natural language — join any remaining words (quoting varies
       // across shells, so unquoted multi-word goals work too).
       out.goal = positional.slice(1).join(" ");
+    } else if (verb === "mcp") {
+      // `sandy mcp [sandy.json]`, like `sandy-mcp [sandy.json]`.
+      if (out.configPath === undefined) out.configPath = positional[1];
+      if (positional.length > 2) return { ...out, error: `unexpected argument: ${positional[2]}` };
     } else if (verb === "import") {
       // The source is a URL, a file, or `-` (stdin).
       out.importSource = positional[1];
@@ -198,6 +220,12 @@ function parseArgs(argv: string[]): ParsedArgs {
     } else {
       return { ...out, error: `unexpected argument: ${positional[1]}` };
     }
+  }
+  if (verb !== "mcp" && (out.mcpHttp !== undefined || out.mcpOrigins !== undefined || out.mcpTokenEnv !== undefined)) {
+    return { ...out, error: "--http, --allow-origin and --token-env are options of `sandy mcp`" };
+  }
+  if (verb === "mcp" && out.mcpHttp === undefined && (out.mcpOrigins !== undefined || out.mcpTokenEnv !== undefined)) {
+    return { ...out, error: "--allow-origin and --token-env need --http" };
   }
   if (verb === "run" && !out.runTarget) {
     return { ...out, error: "`run` requires a request file or template name: sandy run <request.json|template>" };
@@ -245,6 +273,12 @@ usage:
   ${CLI_NAME} ask "<goal>" [options]       ask the bundled model to plan + run + narrate (standalone)
   ${CLI_NAME} serve [options]              run the standalone service (loopback API + ready model)
   ${CLI_NAME} import <url|file|-> [options] validate + stage an MCP server manifest (default: staged, review first)
+  ${CLI_NAME} mcp [sandy.json] [options]   run Sandy's MCP server (plugin mode): stdio, or --http
+
+mcp options:
+      --http <host:port>   serve MCP over Streamable HTTP at http://host:port/mcp (loopback only)
+      --allow-origin <o>   let a browser page on origin <o> connect (exact, repeatable)
+      --token-env <VAR>    require "Authorization: Bearer $VAR" on every request
 
 import options:
       --yes              skip the one-shot fetch confirmation prompt
@@ -618,8 +652,55 @@ function reportExit(reportError: string | undefined): number {
   return EXIT.error;
 }
 
+/**
+ * `sandy mcp` — the MCP server (plugin mode). stdio by default (the host
+ * spawns it); `--http` serves Streamable HTTP on loopback until SIGINT/SIGTERM
+ * (decision #13). Both start through `createSandy`: same sandbox check.
+ */
+async function runMcp(args: ParsedArgs, overrides: Partial<SandyDeps> = {}): Promise<number> {
+  const configPath = resolveConfigPath(args.configPath);
+  const { startSandyMcpServer, startSandyMcpHttpServer } = await import("./plugin/mcp-server.js");
+  if (args.mcpHttp === undefined) {
+    await startSandyMcpServer(configPath);
+    return EXIT.ok; // stdio keeps the process alive until the host closes it
+  }
+  const { parseHttpAddress } = await import("./plugin/mcp-http.js");
+  const { host, port } = parseHttpAddress(args.mcpHttp);
+  let token: string | undefined;
+  if (args.mcpTokenEnv !== undefined) {
+    token = process.env[args.mcpTokenEnv];
+    if (!token) throw new UsageError(`--token-env ${args.mcpTokenEnv}: that environment variable is empty or unset`);
+  }
+  const served = await startSandyMcpHttpServer(configPath, {
+    host,
+    port,
+    ...(args.mcpOrigins ? { allowedOrigins: args.mcpOrigins } : {}),
+    ...(token !== undefined ? { token } : {}),
+    plugin: { ...overrides, ...(args.auditFile ? { auditFile: args.auditFile } : {}) },
+  });
+  const origins = args.mcpOrigins?.length ? args.mcpOrigins.join(", ") : "none (non-browser clients only)";
+  process.stderr.write(
+    `sandy: MCP over Streamable HTTP at ${served.http.url} (loopback only)\n` +
+      `sandy: browser origins allowed: ${origins}\n` +
+      (token === undefined ? `sandy: no --token-env: any process on this machine can connect\n` : `sandy: bearer token required\n`),
+  );
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = (signal: NodeJS.Signals): void => {
+      if (done) return;
+      done = true;
+      process.stderr.write(`\nsandy: received ${signal}, shutting down\n`);
+      void served.close().finally(resolve);
+    };
+    process.once("SIGINT", finish);
+    process.once("SIGTERM", finish);
+  });
+  return EXIT.ok;
+}
+
 function translateError(err: unknown): RunError {
   if (err instanceof UsageError) return new RunError(EXIT.usage, err.message);
+  if (err instanceof Error && err.name === "McpHttpBindError") return new RunError(EXIT.usage, err.message);
   // `ask` against a host engine is a mode mismatch, not a crash: a reported
   // usage error (the host reasons directly in plugin mode).
   if (err instanceof NoModelEngineError) return new RunError(EXIT.usage, err.message);
@@ -690,6 +771,9 @@ export async function runCli(argv: string[], overrides: Partial<SandyDeps> = {})
     }
     if (args.verb === "serve") {
       return await runServe(args, overrides);
+    }
+    if (args.verb === "mcp") {
+      return await runMcp(args, overrides);
     }
     if (args.verb === "ask") {
       const result = await withSandy(args, (s) => s.ask(args.goal!), overrides);

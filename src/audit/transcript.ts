@@ -76,6 +76,8 @@ function describeEvent(event: AuditEvent): string {
       return `violation: ${cell(d.detail)}`;
     case "egress_blocked":
       return `egress blocked: \`${cell(d.target)}\` (${cell(d.reason)})`;
+    case "mcp_ingress":
+      return `MCP HTTP ${cell(d.method)} ${cell(d.path)} → ${cell(d.status)}${Array.isArray(d.rpc) && d.rpc.length > 0 ? ` (${cell(d.rpc.join(", "))})` : ""}${d.origin ? ` from ${cell(d.origin)}` : ""}`;
     case "session_start":
       return `session started — goal: “${cell(d.goal)}”, ${cell(d.tasks)} task(s)`;
     case "session_end":
