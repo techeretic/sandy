@@ -22,8 +22,8 @@ Requires **Node ≥ 22**. TypeScript 5.9 is pinned (strict, ESM) — do not bump
 bug).
 
 ```bash
-npm ci          # install the locked dependencies
-npm run build   # compile src/ → dist/
+npm ci          # install the locked dependencies (also builds dist/ via prepare)
+npm run build   # recompile src/ → dist/ after changes
 ```
 
 The CLI runs from `bin/sandy.js` (Sandy refuses to start outside a sandbox —

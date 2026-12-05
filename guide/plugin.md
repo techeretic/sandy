@@ -9,12 +9,14 @@ This is the "the host LLM plans, Sandy does the sandboxed work" split: the model
 Manual install (git repo + copy, no registry dependency — deliberate for locked-down environments):
 
 ```bash
-git clone <your-sandy-repo-url> sandy && cd sandy
-npm ci && npm run build
+git clone https://github.com/techeretic/sandy.git sandy && cd sandy
+npm ci          # also builds dist/ (prepare)
 ./plugin/install.sh --dir ~/.claude/plugins        # Claude Code (default)
 # or, for a Codex config dir:
 ./plugin/install.sh --host codex --dir <your-codex-plugin-dir>
 ```
+
+With the npm package installed (`npm install -g @techeretic/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host, or for a stdio-to-HTTP bridge when a browser-based MCP client needs to reach it.
 
 The installer copies the plugin manifest + the built `dist/` into your host's plugin directory. The manifest (`plugin/.claude-plugin/plugin.json`) declares `sandy` as a stdio MCP server that runs `node dist/plugin/mcp-server.js` and reads `sandy.json` from the working directory (or `$SANDY_CONFIG`).
 

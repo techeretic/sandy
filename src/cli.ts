@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import process from "node:process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { ConfigError, loadSandyConfig } from "./config/loader.js";
 import { SandboxViolationError } from "./sandbox/confinement.js";
 import { orchestratorRequestSchema, toOrchestratorRequest } from "./orchestrator/request.js";
@@ -23,6 +24,8 @@ import { reportFileFormatMismatch } from "./orchestrator/report.js";
 import { InMemoryAuditLogger, JsonlAuditLogger } from "./audit/logger.js";
 
 export const CLI_NAME = "sandy";
+/** The installed package's version (`../package.json` from both `src/` and `dist/`). */
+export const VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
 /**
  * Exit codes — stable contract for callers/CI:
@@ -638,7 +641,7 @@ export async function runCli(argv: string[], overrides: Partial<SandyDeps> = {})
     return EXIT.ok;
   }
   if (args.version) {
-    process.stdout.write(`${CLI_NAME} (sandy) — MCP-only, VPN-safe, audit-logged\n`);
+    process.stdout.write(`${CLI_NAME} ${VERSION} — MCP-only, VPN-safe, audit-logged\n`);
     return EXIT.ok;
   }
   if (args.error) {

@@ -1,17 +1,33 @@
 {
-  "name": "sandy",
+  "name": "@techeretic/sandy",
   "version": "0.3.0",
-  "private": true,
   "type": "module",
   "license": "Apache-2.0",
   "description": "Sandy — SANDBOXable AI assistant. MCP-only, VPN-safe, audit-logged.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "sandbox",
+    "ai-assistant",
+    "audit-log",
+    "vpn"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/techeretic/sandy.git"
+  },
+  "homepage": "https://github.com/techeretic/sandy#readme",
+  "bugs": {
+    "url": "https://github.com/techeretic/sandy/issues"
+  },
   "engines": {
     "node": ">=22"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "sandy": "bin/sandy.js"
+    "sandy": "bin/sandy.js",
+    "sandy-mcp": "bin/sandy-mcp.js"
   },
   "files": [
     "dist",
@@ -25,10 +41,12 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -50,5 +68,8 @@
     "@types/node": "^26.2.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -12,10 +12,10 @@ For contributors and anyone building on top of the codebase.
 
 | Command | What it does |
 |---------|--------------|
-| `npm ci` | Install the locked dependencies. |
+| `npm ci` | Install the locked dependencies, then build `dist/` (the `prepare` script). |
 | `npm run build` | Compile `src/` → `dist/` (`tsconfig.build.json`). |
 | `npm run typecheck` | Type-check without emitting. |
-| `npm test` | Run the full Vitest suite (323 tests). |
+| `npm test` | Run the full Vitest suite (393 tests). |
 | `npm run test:watch` | Vitest in watch mode. |
 | `npm run test:conformance` | In-process conformance (no Docker needed). |
 | `npm run conformance` | In-process + Docker egress + Docker/Firejail sandbox matrix. |
@@ -23,6 +23,12 @@ For contributors and anyone building on top of the codebase.
 | `npm run conformance:sandbox` | Docker + Firejail runtime-agnosticity matrix. |
 
 **After any change:** `npm run typecheck && npm test`. Add `npm run build` when `dist/` matters.
+
+### Packaging
+
+The package is **`@techeretic/sandy`** (the unscoped `sandy` on npm belongs to an unrelated project). It publishes `dist/`, `bin/` (`sandy`, `sandy-mcp`), `plugin/`, `scripts/`, the README and the license. `prepare` builds `dist/`, so `npm ci`, `npm pack`, `npm publish` and installs straight from git (`npm install github:techeretic/sandy`) all get a fresh build. `tests/package.test.ts` guards the shape: the scoped name and public access, both commands executable, the packed file list (`npm pack --dry-run`), and one version across `package.json`, the plugin manifest and the two runtime identity strings.
+
+To publish a release: from the tagged commit, `npm pack --dry-run` to review the contents, then `npm publish` (needs an npm login with publish rights on the `@techeretic` scope; `publishConfig.access` is `public`).
 
 ## Repository layout
 

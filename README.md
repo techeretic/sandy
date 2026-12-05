@@ -58,7 +58,12 @@ flowchart TD
 
 ## Using Sandy
 
-**Prereq:** build once — `npm ci && npm run build`. Then run from **inside a sandbox** (Sandy refuses to start without a boundary).
+**Install** — the package is `@techeretic/sandy` (the bare npm name `sandy` is an unrelated package). It provides two commands, `sandy` (the CLI) and `sandy-mcp` (the stdio MCP server used in plugin mode):
+```bash
+npm install -g @techeretic/sandy          # from npm, once a release is published
+npm install -g github:techeretic/sandy    # straight from GitHub (builds dist/ during install)
+```
+From a source checkout, `npm ci` installs and builds (`prepare`); the examples below use `node bin/sandy.js`, which is the same as `sandy`. Run from **inside a sandbox** (Sandy refuses to start without a boundary).
 
 **CLI:**
 ```bash

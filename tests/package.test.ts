@@ -1,0 +1,72 @@
+// The npm package: installable from the registry or from git (prepare builds
+// dist/), both commands shipped and runnable, and one version everywhere.
+import { execFileSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { runCli, VERSION } from "../src/cli.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+
+describe("npm package", () => {
+  it("is publishable under its scoped name", () => {
+    expect(pkg.name).toBe("@techeretic/sandy");
+    expect(pkg.private).toBeUndefined();
+    expect(pkg.publishConfig).toEqual({ access: "public" });
+    expect(pkg.license).toBe("Apache-2.0");
+    expect(pkg.repository.url).toBe("git+https://github.com/techeretic/sandy.git");
+  });
+
+  it("builds dist/ on install from git (prepare)", () => {
+    expect(pkg.scripts.prepare).toBe("npm run build");
+  });
+
+  it("ships executable commands with a node shebang", () => {
+    expect(Object.keys(pkg.bin).sort()).toEqual(["sandy", "sandy-mcp"]);
+    for (const file of Object.values<string>(pkg.bin)) {
+      const abs = path.join(root, file);
+      expect(readFileSync(abs, "utf8").startsWith("#!/usr/bin/env node\n"), file).toBe(true);
+      expect(statSync(abs).mode & 0o111, `${file} is executable`).not.toBe(0);
+    }
+  });
+
+  it("packs dist, bin and the plugin, and leaves sources, tests and reviews out", () => {
+    const [packed] = JSON.parse(
+      execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: root, encoding: "utf8" }),
+    );
+    const files = new Set<string>(packed.files.map((f: { path: string }) => f.path));
+    for (const f of [
+      "package.json", "README.md", "LICENSE",
+      "bin/sandy.js", "bin/sandy-mcp.js",
+      "dist/index.js", "dist/index.d.ts", "dist/cli.js", "dist/plugin/mcp-server.js",
+      "plugin/.claude-plugin/plugin.json",
+    ]) {
+      expect(files.has(f), `${f} is packed (run npm run build first if dist/ is missing)`).toBe(true);
+    }
+    for (const f of files) expect(f, "nothing outside the published folders").toMatch(/^(dist|bin|plugin|scripts)\/|^(package\.json|README\.md|LICENSE)$/);
+  });
+
+  it("has one version: package, plugin manifest and both runtime identities", () => {
+    const plugin = JSON.parse(readFileSync(path.join(root, "plugin/.claude-plugin/plugin.json"), "utf8"));
+    expect(plugin.version).toBe(pkg.version);
+    for (const src of ["src/plugin/mcp-server.ts", "src/mcp/managed-server.ts"]) {
+      const m = readFileSync(path.join(root, src), "utf8").match(/name: "sandy", version: "([^"]+)"/);
+      expect(m?.[1], src).toBe(pkg.version);
+    }
+  });
+
+  it("--version prints the package version", async () => {
+    expect(VERSION).toBe(pkg.version);
+    const out: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((s: string) => (out.push(String(s)), true)) as typeof process.stdout.write;
+    try {
+      expect(await runCli(["--version"])).toBe(0);
+    } finally {
+      process.stdout.write = write;
+    }
+    expect(out.join("")).toContain(`sandy ${pkg.version}`);
+  });
+});
