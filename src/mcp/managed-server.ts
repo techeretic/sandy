@@ -6,6 +6,7 @@ import type { SecretResolver } from "../config/loader.js";
 import { McpCallError, NullAuditSink, type HealthState, type McpAuditSink, type RetryPolicy } from "./types.js";
 import { withRetry } from "./retry.js";
 import { createTransport, stderrTail } from "./transports.js";
+import { tapTransport, type McpMessageHook } from "./tap.js";
 import type { NetworkGuard } from "../sandbox/network.js";
 
 export interface ManagedServerOptions {
@@ -16,6 +17,8 @@ export interface ManagedServerOptions {
   audit: McpAuditSink;
   /** Injectable for tests: build a transport without touching the network. */
   transportFactory?: (server: McpServer, resolver: SecretResolver) => Transport;
+  /** Optional observer for every raw JSON-RPC message (see `tapTransport`). */
+  onMessage?: McpMessageHook;
 }
 
 function canonicalize(value: unknown): string {
@@ -103,7 +106,8 @@ export class ManagedServer {
     const factory =
       this.options.transportFactory ??
       ((s: McpServer, r: SecretResolver) => createTransport(s, r, this.options.guard, globalThis.fetch));
-    const transport = factory(this.server, this.options.resolver);
+    const raw = factory(this.server, this.options.resolver);
+    const transport = this.options.onMessage ? tapTransport(raw, this.options.onMessage) : raw;
 
     try {
       await client.connect(transport);
@@ -127,7 +131,7 @@ export class ManagedServer {
       // sees only "Connection closed". Read after close, once the pipe has
       // drained. Startup output only — never a call's (it could echo data).
       await new Promise((resolve) => setImmediate(resolve));
-      const tail = stderrTail(transport);
+      const tail = stderrTail(raw);
       if (tail !== undefined && err instanceof Error) err.message = `${err.message} (server stderr: ${tail})`;
       this.setHealth("unreachable", `connect failed: ${err instanceof Error ? err.message : String(err)}`);
       throw err;

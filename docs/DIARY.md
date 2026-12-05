@@ -602,3 +602,12 @@ Made Sandy installable as a package (first step of the prathamesh.tools TOOL-62 
 - **Verified by installing:** `npm pack` → install the tarball into an empty project: `sandy --version`, `sandy-mcp` and `sandy check` run (and fail closed on an invalid config), `import('@techeretic/sandy')` exposes the library API, `@techeretic/sandy/package.json` resolves. Same from git (`npm install git+file://…#chore/installable-package`), where `prepare` builds dist/ during install.
 - **Not done:** publishing to npm (needs the owner's npm login on the `@techeretic` scope). No version bump.
 - **Tests:** 393/393 (was 387, +6). No security change: nothing on the egress path, the enforcer or the File Manager moved.
+
+### Raw JSON-RPC message hook — `onMessage`, 2026-12-05
+
+Item 3 of the prathamesh.tools TOOL-62 list: a tool built on Sandy's MCP client (the MCP Server Tester) needs a protocol log, and the audit log records operations, not traffic.
+
+- **`src/mcp/tap.ts`:** `tapTransport(transport, hook)` wraps any transport so `hook(direction, message)` sees every JSON-RPC message — `"send"` / `"receive"` — requests, responses and notifications. Transparent otherwise (session id, `setProtocolVersion`, close/error callbacks pass through); a hook that throws is swallowed, so an observer can never break the connection. `untapped()` returns the wrapped transport (the stdio stderr tail is keyed on it).
+- **Wiring:** `McpClientOptions.onMessage` → every `ManagedServer`; the transport is tapped only when a hook is given (no hook, no wrapper).
+- **Invariants:** unchanged. The hook is opt-in and caller-owned — Sandy never logs what it sees (audit stays args-by-hash, AU-02); the allowlist refusal happens before the transport, so a refused call never reaches the hook or the wire (tested).
+- **Tests:** 396/396 (was 393, +3): message order for initialize → tools/list → tools/call; refused call not on the wire + throwing hook harmless; transparent wrapper.

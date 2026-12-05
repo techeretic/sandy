@@ -80,6 +80,11 @@ export interface McpClientOptions {
   audit?: McpAuditSink;
   /** Injectable for tests: build a transport without touching the network. */
   transportFactory?: TransportFactory;
+  /**
+   * Optional observer for every raw JSON-RPC message, both directions, on
+   * every server. Opt-in; Sandy itself never logs the messages (AU-02).
+   */
+  onMessage?: import("./tap.js").McpMessageHook;
 }
 
 /** A transport factory: (server config) => transport. Injectable for in-memory tests. */
