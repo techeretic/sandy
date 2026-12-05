@@ -15,7 +15,7 @@ Get a first successful run in a few minutes. You'll build Sandy, point it at a c
 Sandy is the npm package **`@pshetye/sandy`** (not `sandy`, which is an unrelated package):
 
 ```bash
-npm install -g @pshetye/sandy          # from npm, once a release is published
+npm install -g @pshetye/sandy            # from npm
 git clone https://github.com/techeretic/sandy && cd sandy && npm ci && npm link   # from GitHub
 sandy --version
 ```

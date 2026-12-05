@@ -30,7 +30,7 @@ export interface SandyMcpHttpOptions {
   host?: string;
   /** Port; 0 picks a free one. Default 0. */
   port?: number;
-  /** Browser origins allowed besides the server's own, matched exactly (e.g. "https://prathamesh.app"). */
+  /** Browser origins allowed besides the server's own, matched exactly (e.g. "https://prathamesh.tools"). */
   allowedOrigins?: readonly string[];
   /** If set, every request must carry `Authorization: Bearer <token>`. */
   token?: string;

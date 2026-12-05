@@ -23,8 +23,8 @@ With the npm package installed (`npm install -g @pshetye/sandy`), the same stdio
 A client that can't spawn a stdio child — a browser-based MCP tester, a process in another container on the same host — can reach the same server over **Streamable HTTP**:
 
 ```bash
-sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.app
-# or: sandy mcp -c sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.app
+sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.tools
+# or: sandy mcp -c sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.tools
 ```
 
 The endpoint is `http://127.0.0.1:7801/mcp`. The rules (decision #13 in `docs/DECISIONS.md`):
