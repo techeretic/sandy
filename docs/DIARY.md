@@ -661,3 +661,10 @@ Checking the install line for prathamesh.tools: `npm install -g github:techereti
 - **Rename:** the `techeretic` name on npm is taken by someone else, so the package moves from `@techeretic/sandy` (never published) to **`@pshetye/sandy`**, the owner's npm user scope. Commands (`sandy`, `sandy-mcp`) and the GitHub repo are unchanged; `tests/package.test.ts` checks the new name.
 - **Version 0.3.0 → 0.4.0** (minor: new capability — Streamable HTTP server mode, the `./client` entry, wider client coverage) in `package.json`, `package-lock.json` (top + root package), `plugin/.claude-plugin/plugin.json` and both runtime identities (`src/plugin/mcp-server.ts`, `CLIENT_INFO` in `src/mcp/client.ts`).
 - README Status and `docs/NEXT_STEPS.md` updated. 425/425 tests.
+
+### Docs — README refresh, 2026-12-06
+
+- **README rewritten** as a front page: icon, badges (npm, CI, license, Node), a link row to the blog posts, the Projects page, the user guide and the browser tester, two Mermaid diagrams (the boundary, and how a refused tool becomes a gap), and four screenshots in `docs/assets/readme/`.
+- **Screenshots are real output**, captured from v0.4.0 under Firejail with a small demo CRM server: `sandy check` refusing a bare host then passing in Firejail, a `run` with a refused `export_all`, the report it wrote (rendered; hashes shortened), and the live MCP Server Tester on prathamesh.tools connected over `--http`, calling `sandy.gather`. Paths were shortened to `~/sandy-demo`.
+- **The long Status history moved to `CHANGELOG.md`** unchanged; the README keeps a short Status that links there.
+- **Found while doing it:** current Chromium blocks a public page from fetching loopback unless the user grants local network access (the console says "Permission was denied for this request to access the `loopback` address space"). Real Chrome asks once; the README says to allow it. The screenshot was taken with that check disabled in headless Chromium.

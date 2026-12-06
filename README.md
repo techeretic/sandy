@@ -1,143 +1,217 @@
-# Sandy — SANDBOXable AI Assistant
+<p align="center">
+  <img src="docs/assets/readme/sandy-icon.svg" alt="Sandy icon: a chat bubble inside a dashed sandbox boundary" width="96" height="96">
+</p>
 
-A sandboxable AI assistant that operates within any sandbox environment, communicates exclusively through MCP servers, and never violates VPN or sandbox security policies.
+<h1 align="center">Sandy</h1>
 
-## Problem
+<p align="center">
+  <strong>An AI assistant that can't leave its sandbox.</strong><br>
+  It reaches your systems only through the MCP servers you declare, keeps files inside one folder,<br>
+  footnotes every claim back to the call it came from, and logs everything it does.
+</p>
 
-Knowledge workers inside enterprise VPNs cannot use hosted AI assistants against internal systems. Data egress rules, sandbox policies, and network segmentation block the tools that would otherwise save hours of manual information gathering and report writing.
+<p align="center">
+  <a href="https://www.npmjs.com/package/@pshetye/sandy"><img src="https://img.shields.io/npm/v/@pshetye/sandy?color=4fd1c5&label=npm" alt="npm version"></a>
+  <a href="https://github.com/techeretic/sandy/actions/workflows/ci.yml"><img src="https://github.com/techeretic/sandy/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-fbbf24" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A522-4fd1c5" alt="Node 22 or newer">
+</p>
 
-## What Sandy Does
+<p align="center">
+  <a href="https://prathamesh.dev/2026/09/01/sandy-sandboxable-ai-assistant/">Why I built it</a> ·
+  <a href="https://prathamesh.dev/2026/09/26/sandboxed-ai-1918-flu-sandbox-bug/">The bug a field test found</a> ·
+  <a href="https://prathamesh.dev/projects/#sandy">Project page</a> ·
+  <a href="guide/README.md">User guide</a> ·
+  <a href="https://prathamesh.tools/tools/mcp-tester/">Try it in a browser</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-- **Gathers information** from internal workplace services via MCP servers (CRM, Jira, databases, wikis, observability tools, etc.)
-- **Produces structured reports** with full data provenance — every claim traceable to its source
-- **Manages files and folders** within the sandbox boundary (create, edit, delete)
-- **Runs inside any sandbox** — Docker, WSL, Firejail, gVisor, and more
-- **Never escapes** — all network I/O flows through declared MCP servers; filesystem access is confined to a configured working root
+---
 
-## Deployment Modes
+Hosted AI assistants are great until the data lives behind a VPN. Then the assistant wants to ship that data somewhere you're not allowed to send it, and the answer is "no." Sandy is the version you're allowed to run: it does the gathering and the report writing, but it physically cannot talk to anything you didn't list, and it won't even start outside a sandbox.
 
-| Mode | Status | Description |
-|------|--------|-------------|
-| **Plugin** | Phase 1 | Installs into Claude Code or GitHub Codex. Host LLM handles reasoning; Sandy handles sandboxed execution, MCP communication, and file operations. |
-| **Standalone** | Phase 2 | Runs as a local background service with a bundled small LLM (4–8B class) for fully air-gapped deployment. |
+<p align="center">
+  <img src="docs/assets/readme/sandy-check.png" alt="Terminal: 'sandy check' refuses to start outside a sandbox, then reports RESULT: OK under Firejail with one MCP server connected and no network egress declared" width="820">
+</p>
 
-## Architecture
+## What it does
+
+- **Pulls from systems that don't talk to each other** (CRM, Jira, databases, wikis, observability) through MCP servers, and turns the results into one report.
+- **Shows its work.** Every statement in a report is footnoted to the tool call that produced it, with a hash of the arguments and a timestamp. A source that failed shows up as a named gap, never as made-up filler.
+- **Writes Markdown, HTML, DOCX, XLSX or PDF**, all from the same tracked claims.
+- **Manages files**, but only inside the folders you configure, with confirmation for deletes and overwrites.
+- **Runs inside Docker, Firejail, gVisor, WSL, macOS Seatbelt** and others. CI checks that the same config behaves identically under Docker and Firejail.
+
+## How it works
+
+Sandy sits between whatever is doing the thinking and your internal systems. Everything it can reach is decided by config before it starts.
 
 ```mermaid
-flowchart TD
-    user["User (CLI / Claude Code / Codex)"]
+flowchart LR
+    host["Claude Code / Codex<br/>or the bundled local model"]
 
-    subgraph sandy["Sandy Service"]
-        parser["Request Parser"] --> orch["Orchestrator"]
-        orch --> router["Task Router"]
-        router --> mcp["MCP Client Manager"]
-        router --> files["File Manager"]
-        enforcer["Sandbox Enforcer"]
-        mcp -.-> enforcer
-        files -.-> enforcer
+    subgraph box["Your sandbox (Docker, Firejail, Seatbelt, ...)"]
+        direction LR
+        sandy["Sandy<br/>allowlists · egress guard<br/>file root · audit log"]
+        mcp["Declared MCP servers"]
+        files[("Working folder<br/>reports/")]
+        sandy -->|"allowed tools only"| mcp
+        sandy -->|"inside the root only"| files
     end
 
-    subgraph boundary["Sandbox Boundary"]
-        servers["MCP Servers"] --> internal["Internal Services"]
-    end
+    host -->|"sandy.* tools over MCP"| sandy
+    mcp --> internal["Internal services<br/>behind your VPN"]
 
-    vpn["Workplace VPN"]
+    sandy -. "raw HTTP, SSH, undeclared hosts" .-x nope(("refused"))
 
-    user --> sandy
-    mcp -- "MCP protocol" --> servers
-    internal --> vpn
+    classDef refused fill:#2a1515,stroke:#f87171,color:#f87171
+    class nope refused
 ```
 
-## Key Principles
+A request is a list of gather tasks. Each one is checked against the server's allowlist before anything leaves the process, so a task the policy doesn't allow becomes a gap in the report instead of a call:
 
-- **MCP-only communication** — all interaction with external services goes through declared MCP servers. No raw HTTP/gRPC/SSH.
-- **VPN-safe** — never bypasses, tunnels around, or violates VPN routing rules.
-- **Sandbox-agnostic** — portable across sandbox implementations. Conformance is expressed as a capability manifest, not per-platform code.
-- **Least privilege** — only accesses explicitly configured paths, network endpoints, and MCP servers.
-- **Auditable** — structured, append-only audit log for every operation.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as Host or CLI
+    participant S as Sandy
+    participant C as crm MCP server
+    participant R as Report + audit log
 
-## Using Sandy
+    H->>S: gather: crm/read_deals, crm/export_all
+    S->>S: read_deals is on the allowlist
+    S->>C: tools/call read_deals {region: "EMEA"}
+    C-->>S: 14 deals, $1.28M
+    S->>S: export_all is not on the allowlist
+    Note over S: no call is made
+    S->>R: claim [1] with source + args hash
+    S->>R: gap: export_all refused
+    S-->>H: claims, gaps, report path
+```
 
-**Install** — the package is `@pshetye/sandy` (the bare npm name `sandy` is an unrelated package). It provides two commands, `sandy` (the CLI) and `sandy-mcp` (the MCP server used in plugin mode — stdio, or Streamable HTTP on loopback with `--http`; see [Plugin mode](guide/plugin.md)):
+That run looks like this from the terminal, and this is the report it writes (hashes shortened for the picture):
+
+<p align="center">
+  <img src="docs/assets/readme/sandy-run.png" alt="Terminal: a sandy run with two allowed calls succeeding and a third, export_all, refused because it is not in the allowlist; the run finishes with 2 claims and 1 gap" width="820">
+</p>
+
+<p align="center">
+  <img src="docs/assets/readme/report.png" alt="The generated Markdown report: findings with footnotes [1] and [2], a Gaps section naming the refused export_all call, and a Provenance table listing server, tool, argument hash and time for each claim" width="760">
+</p>
+
+## Get started
+
+Sandy needs Node 22 or newer.
+
 ```bash
-npm install -g @pshetye/sandy            # from npm
-git clone https://github.com/techeretic/sandy && cd sandy && npm ci && npm link   # from GitHub
+npm install -g @pshetye/sandy
 ```
-From a source checkout, `npm ci` installs and builds (`prepare`); the examples below use `node bin/sandy.js`, which is the same as `sandy`. Run from **inside a sandbox** (Sandy refuses to start without a boundary).
 
-**CLI:**
+That gives you two commands: `sandy` (the CLI) and `sandy-mcp` (the MCP server for plugin mode). The bare npm name `sandy` belongs to an unrelated package. To work from source instead: `git clone https://github.com/techeretic/sandy && cd sandy && npm ci && npm link`.
+
+Then, from inside a sandbox:
+
 ```bash
-node bin/sandy.js check  --config config/sandy.json     # validate config + capability/health report
-node bin/sandy.js run <request.json> --config config/sandy.json   # gather → provenance-tracked report
-node bin/sandy.js run <template> --config config/sandy.json       # re-run a saved request (templates.json)
-node bin/sandy.js import <url|file|-> --config config/sandy.json  # validate + stage an MCP server manifest (--apply to promote)
-# add --json for machine-readable output, --audit <path> to persist the JSONL log
+sandy check --config sandy.json                  # is the config valid, is the sandbox real, are the servers up?
+sandy run report.json --config sandy.json        # gather, then write a provenance-tracked report
+sandy run deals-emea --config sandy.json         # re-run a saved template
+sandy import <url|file|-> --config sandy.json    # stage an MCP server from a manifest (--apply to promote)
 ```
 
-**Standalone (bundled model, air-gapped):** first provision the model + runtime (out-of-band, see `docs/MODEL.md`), then set `mode: "standalone"` and point `llm` at the model. The model runs **inside** the sandbox on loopback (zero egress).
+The [quickstart](guide/quickstart.md) walks through a first config, and [configuration](guide/configuration.md) covers every field.
+
+## Ways to run it
+
+| Mode | Who does the thinking | How you start it |
+|------|------------------------|------------------|
+| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as thirteen `sandy.*` tools. | `./plugin/install.sh --dir <host-plugin-dir>`, which runs `sandy-mcp` over stdio. [Plugin guide](guide/plugin.md) |
+| **Standalone** | A small local model (Qwen3-4B) that runs inside the sandbox on loopback, for air-gapped use. | `bash scripts/provision-model.sh`, then `sandy ask "..."` or `sandy serve`. [Standalone guide](guide/standalone.md) |
+| **Over HTTP** | Any MCP client that can't spawn a process, such as a browser page. | `sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin <origin>`. [Details](guide/plugin.md#over-http-browser-and-remote-process-clients) |
+
+## Test it from your browser
+
+Since v0.4.0, `sandy-mcp` can serve MCP over HTTP on your own machine. That means the [MCP Server Tester](https://prathamesh.tools/tools/mcp-tester/) on prathamesh.tools can connect to it directly: list Sandy's tools, call them through generated forms, and watch every JSON-RPC message go by.
+
 ```bash
-bash scripts/provision-model.sh                          # install llama-server + the default model (prints the "llm" block)
-node bin/sandy.js ask "Summarize the EMEA deals" --config sandy.json   # model plans → gathers → reports → narrates
-node bin/sandy.js serve --config sandy.json              # long-lived loopback-only service (REST + SSE)
+sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin https://prathamesh.tools
+# then connect the tester to http://127.0.0.1:7801/mcp
 ```
 
-**Plugin (Claude Code / Codex):** the host LLM does the reasoning; it calls the `sandy.*` tools over MCP.
-```bash
-./plugin/install.sh --dir <your-host-plugin-dir>   # manual install (no registry)
-# The plugin declares 'sandy' as a stdio MCP server (plugin/.claude-plugin/plugin.json)
-# and reads 'sandy.json' from the working directory (or $SANDY_CONFIG).
+<p align="center">
+  <img src="docs/assets/readme/mcp-tester.png" alt="The MCP Server Tester connected to sandy v0.4.0 over HTTP, listing 13 sandy tools; a sandy.gather call returned one claim and one gap because export_all is not on the allowlist" width="560">
+</p>
+
+The HTTP server only binds to loopback and checks the Host header, so a DNS-rebound name can't reach it. It answers browsers only from origins you list exactly, can require a bearer token (`--token-env`), and audits every request. Recent Chrome versions ask once for permission before a public page can talk to localhost; allow it for the tester. Inside Docker, loopback is the container's own, so use host networking or run the server outside the container.
+
+## Reuse the client
+
+The MCP client Sandy uses internally is published on its own as `@pshetye/sandy/client`. It has no Node built-ins, so it runs in a browser, and it brings Sandy's rules along: tool, resource and prompt allowlists that fail closed, every request checked by an egress guard, retries, health tracking, and audit by hash.
+
+```ts
+import { SandyMcpClient, createHttpTransport, NetworkGuard } from "@pshetye/sandy/client";
+
+const client = new SandyMcpClient({
+  server: { name: "sandy", allowedTools: ["sandy.status"] },
+  transport: () =>
+    createHttpTransport({
+      url: "http://127.0.0.1:7801/mcp",
+      guard: new NetworkGuard(["127.0.0.1:7801"]),
+    }),
+  onMessage: (direction, message) => console.log(direction, message),
+});
+
+await client.connect();
+console.log(await client.callTool("sandy.status", {}));
 ```
-Host tools exposed: `sandy.gather`, `sandy.report`, `sandy.status`, `sandy.model.usage`, `sandy.write` (+ `sandy.write.approve` / `sandy.write.revoke` for the consent flow), and `sandy.files.read|list|write|delete|mkdir|rename`.
 
-**Conformance (the egress + runtime-agnostic guarantees):**
-```bash
-npm run conformance          # in-process + Docker egress + Docker/Firejail sandbox matrix
-npm run test:conformance     # in-process only (no Docker needed)
-npm run conformance:docker   # Docker network-level egress proof
-npm run conformance:sandbox  # Docker + Firejail sandbox matrix (identical-behavior proof)
-```
+It also handles paged lists, resources, prompts, progress, cancellation, logging, list-change notifications, and re-initializing an expired session.
 
-## Documentation
+## The rules Sandy keeps
 
-**Evaluating or adopting Sandy? Start with the [User Guide](guide/README.md)** — quickstart, architecture, configuration, CLI, plugin, standalone, security model, reports, and troubleshooting. A [product post](blog/sandy.md) gives the plain-English pitch.
+- **MCP or nothing.** Every outside interaction goes through a declared MCP server. No raw HTTP, gRPC or SSH. The one exception is `sandy import`, which makes a single fetch you confirm, capped and audited.
+- **No sandbox, no start.** Sandy detects its boundary at launch and refuses to run on a bare host.
+- **Least privilege.** Only the paths, network endpoints, servers and tools you list. Tool allowlists are never expanded automatically.
+- **Read-only by default.** Writing back to a system needs an admin allowlist entry plus a one-time, time-limited, audited approval for each write.
+- **Everything is logged.** An append-only JSONL audit log records every operation. By default, arguments are stored as hashes, not values.
+- **Portable.** The sandbox guarantees are expressed as a capability manifest, not per-platform code.
 
-| Document | Description |
-|----------|-------------|
-| [User Guide](guide/README.md) | Consumer-facing: quickstart, architecture, configuration, CLI, plugin, standalone, security, reports, troubleshooting |
-| [Product Post](blog/sandy.md) | "The AI assistant that can't leave the sandbox" — the pitch, in plain English |
-| [Field Test: Library of Congress](blog/library-of-congress.md) | Exploratory v0.2.1 walkthrough — `sandy import`, a macOS Seatbelt boundary, templates, and the rough edges found along the way |
-| [PRD Final](docs/PRD_Final.md) | Merged, authoritative product requirements document |
-| [PRD Original](docs/PRD.md) | Initial product requirements document |
-| [PRD Claude](docs/PRD_Claude.md) | Claude-contributed product requirements |
-| [Phase 2 Design](docs/PHASE2_DESIGN.md) | Standalone service + bundled LLM (SD-01..06) — architecture, model backend, local API, decisions |
-| [Model Provisioning](docs/MODEL.md) | How to install `llama-server` + the default model, the documented default model, and the resource-limit decision |
-| [Decisions](docs/DECISIONS.md) | Resolved open PRD questions + settled design decisions (incl. the narrate threat model and the accepted DNS-rebinding limitation) |
-| [Next Steps](docs/NEXT_STEPS.md) | Forward-looking resume point: current status, what's built (do not rebuild), the deferred roadmap |
-| [Work Diary](docs/DIARY.md) | Append-only chronological log of every work block — the single narrative history |
+The [security model](guide/security.md) has the full threat model, including the accepted limits.
+
+## Read more
+
+**On the blog**
+
+- [Sandy: An AI Assistant That Can't Leave the Sandbox](https://prathamesh.dev/2026/09/01/sandy-sandboxable-ai-assistant/): why it exists and how it's put together.
+- [Testing My Sandboxed AI on the 1918 Flu Found a Hole in the Sandbox](https://prathamesh.dev/2026/09/26/sandboxed-ai-1918-flu-sandbox-bug/): a real-world field test, and the Docker detection bug it turned up (fixed in v0.3.0).
+- [Sandy on the Projects page](https://prathamesh.dev/projects/#sandy), alongside the other things I've built.
+
+**In this repo**
+
+| Document | What's in it |
+|----------|--------------|
+| [User guide](guide/README.md) | Quickstart, architecture, configuration, CLI, plugin, standalone, security, reports, troubleshooting |
+| [Product post](blog/sandy.md) | The plain-English pitch |
+| [Field test: Library of Congress](blog/library-of-congress.md) | A v0.2.1 walkthrough with `sandy import`, a macOS Seatbelt boundary and templates |
+| [Changelog](CHANGELOG.md) | What each release changed, in detail |
+| [Decisions](docs/DECISIONS.md) | Settled design decisions and resolved PRD questions |
+| [PRD](docs/PRD_Final.md) | The product requirements ([original](docs/PRD.md), [Claude's draft](docs/PRD_Claude.md)) |
+| [Phase 2 design](docs/PHASE2_DESIGN.md) | The standalone service and bundled model |
+| [Model provisioning](docs/MODEL.md) | Installing `llama-server` and the pinned default model |
+| [Import design](docs/IMPORT_DESIGN.md) | How `sandy import` stages and pins a server manifest |
+| [Next steps](docs/NEXT_STEPS.md) | What's built, and the roadmap |
+| [Work diary](docs/DIARY.md) | The day-by-day history |
 
 ## Status
 
-**v0.4.0 — MCP over HTTP, and a client you can reuse.** All 425 tests pass. Sandy is published on npm as **`@pshetye/sandy`**. Its MCP server can now serve **Streamable HTTP** on loopback (`sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin <origin>`), with a Host check, an exact browser-origin allowlist, an optional bearer token and every request audited (decision #13; [Plugin mode](guide/plugin.md#over-http-browser-and-remote-process-clients)). The MCP client is reusable in a browser as **`@pshetye/sandy/client`** and covers far more of MCP: paged lists, resources and prompts behind their own fail-closed allowlists, progress, cancellation, logging, list-change notifications, re-initializing an expired session, and an `onMessage` hook for every raw JSON-RPC message. Sandy's own policy (allowlists, egress guard, audit by hash) is unchanged.
+**v0.4.0** is the latest release ([notes](https://github.com/techeretic/sandy/releases/tag/v0.4.0)). It added MCP over HTTP on loopback, the reusable browser client, and the npm package. Both modes are built, all 425 tests pass, and the zero-egress guarantee is proven in-process and at the network level in Docker. Older releases are in the [changelog](CHANGELOG.md).
 
-**v0.3.0 — hardening from a real-world field test.** All 387 tests pass; typecheck + build green. **Security fix:** on a Linux host running Docker, v0.2.1 and earlier detected the bare host as a `docker` sandbox (the container detector matched other containers' mounts), so a config declaring `runtime: "docker"` could start unsandboxed — only the process's own root mount is inspected now. `sandy import` now reads **MCP Registry `server.json`** files directly (`--tools` declares the allowlist, which the registry format lacks; `--registry-source remote|package` picks the deployment when both are offered), `--apply` can add the first server, and a refused apply restores the live config byte-for-byte. `macos-sandbox-exec` is detected (a nested Seatbelt probe). Reports are never silently dropped: a report filename the configured format can't use is refused before any MCP call (exit `2`), and a report that could not be written prints `report: NOT WRITTEN` and exits `1` — in `run` and `ask`, including a failed multi-round consolidation. Markdown footnotes now pair one reference with one definition. A stdio MCP server that dies at startup now says why (its stderr tail), and a chatty server can no longer block on an unread stderr pipe. Every audit event carries a per-invocation `session` id. The v0.2.0 feature is unchanged — `sandy import <url|file|->` validates and stages an MCP server manifest from a URL, a file, or stdin — content-hash-pinned, review-first, and `--apply`-gated (see [CLI → import](guide/cli.md#import-an-mcp-server-stage-review-apply) and [`docs/IMPORT_DESIGN.md`](docs/IMPORT_DESIGN.md)). Every prior capability is unchanged: reports still render as Markdown (source of truth), HTML, **DOCX, XLSX, or PDF** (`preferences.default_report_format`), with every claim traceable to its source call — each format is a deterministic view over the same provenance-tracked claims, and the binary formats are written as byte-exact artifacts through the sandboxed File Manager. Saved report templates (`templates.json`, issue #15) re-run a named request via `sandy run <template>` or `POST /run {"template"}` — validated by the same schema + legal tool catalog as any ad-hoc request. Write-back (Q6, issue #16) is available behind an approval gate: an admin `write_allowlist` (always a subset of the read allowlist, optionally constrained per-arg) + a single-use, per-write, audited, time-bound approval via the `sandy.write` tool (+ `sandy.write.approve` / `sandy.write.revoke` for the consent flow) — the default is still read-only (every write refused). The bundled model's hard memory ceiling defaults to the service manager's cgroup; `sandbox.enforce_memory_limit: true` (issue #18) additionally enforces it in-service via a cgroup, failing closed where there is no cgroup delegation. The standalone `ask` loop can now plan **multiple** gather rounds (issue #19, opt-in via `preferences.max_planning_rounds`, default 1): after each pass the model re-plans from the results, and every follow-up round is re-validated by the same schema + legal-tool-catalog gate as the first — bounded, audited, and consolidated into a single provenance-tracked report.
+Running the conformance suite yourself:
 
-- **`sandy import` — URL/file-driven MCP server configuration (v0.2.0).** Point Sandy at a URL, a file, or stdin that describes an MCP server and it produces a validated, content-hash-pinned, reviewable candidate config — staged by default, promoted only by an explicit `--apply` that re-runs the full config load. The fetched bytes are validated by the *same* fail-closed manifest schema, so nothing is legal because a URL said so. This is the first change to the egress surface: the import fetch is **the one bounded, human-confirmed, audited exception** to "zero egress outside declared endpoints" (30s / 1MB / 3-redirect caps; `import_fetch` / `import_staged` audit events). See the [security threat-model note](guide/security.md#threat-model-notes) and [`docs/IMPORT_DESIGN.md`](docs/IMPORT_DESIGN.md). v1 is deterministic-only — the LLM-transcription `--auto` path for prose pages is a documented follow-up.
-- **Both modes built and conformance-proven.** Plugin mode (host LLM reasons, Sandy executes as eleven `sandy.*` MCP tools) and standalone mode (bundled llama.cpp model, autonomous plan→run→narrate loop, loopback-only `sandy serve` REST API) are complete. The launch success criterion — zero network egress outside declared MCP endpoints (with the one bounded `sandy import` exception above) — is proven in-process and at the network level in Docker, and the enforcer is proven runtime-agnostic: the same config + request under Docker and Firejail produce byte-identical behavior for **both** modes (CI matrix).
-- **A real bundled model ran the full loop in a no-egress sandbox.** Qwen3-4B-Instruct-2507 (Vulkan/GPU, SHA256-pinned) planned (validated against the policy's legal tool catalog), the MCP tool ran, a provenance-tracked report was written, the model narrated (clearly labeled), usage was audited, and the model process was reaped. Provisioning is out-of-band (`scripts/provision-model.sh`); the runtime never downloads a model.
-- **Reviewed and hardened.** The 2026-08-22 full-repo review is closed: 7 security findings fixed and released in v0.1.1 (7 private advisories), plus 12 follow-up fix PRs merged.
-
-Where to look next:
-
-- **What's built, module by module** — `docs/NEXT_STEPS.md` ("What's built" table)
-- **What's next** (deferred product scope + optional hardening, each a tracked issue) — `docs/NEXT_STEPS.md`
-- **How it got here** (chronological work log) — `docs/DIARY.md`
-- **Settled decisions** — `docs/DECISIONS.md`; design: `docs/PHASE2_DESIGN.md`; model: `docs/MODEL.md`
+```bash
+npm run conformance          # in-process, Docker egress, and the Docker/Firejail sandbox matrix
+npm run test:conformance     # in-process only, no Docker needed
+```
 
 ## License
 
-[Apache License 2.0](LICENSE) — see the `LICENSE` file.
-
-Sandy is distributed under Apache-2.0. The bundled default model
-(Qwen3-4B-Instruct) is itself [Apache-2.0](docs/MODEL.md), and the
-`llama.cpp` runtime it runs on is MIT-licensed — both compatible with this
-license. See `docs/MODEL.md` for the model's exact license and provenance.
+[Apache 2.0](LICENSE). The bundled default model (Qwen3-4B-Instruct) is also Apache 2.0, and the `llama.cpp` runtime it uses is MIT. Both are compatible; [`docs/MODEL.md`](docs/MODEL.md) has the exact license and provenance.
