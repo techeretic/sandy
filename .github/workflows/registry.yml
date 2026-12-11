@@ -1,0 +1,89 @@
+name: MCP Registry
+
+# Publishes server.json (io.github.techeretic/sandy) to the official MCP
+# Registry when a GitHub release is published (issue #83).
+#
+# The registry verifies ownership of every package in server.json, so they
+# must exist first: the image (release.yml, on the tag) and the npm version
+# (published by hand). If npm doesn't have the version yet, this job waits
+# for it, up to 2 hours; after that, publish npm and re-run:
+#   gh workflow run registry.yml -f tag=v<x.y.z>
+#
+# Auth is GitHub OIDC: no secret. mcp-publisher is pinned and its sigstore
+# signature is verified before it runs.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Released version tag to publish, e.g. v0.4.3"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write   # mcp-publisher login github-oidc
+
+env:
+  MCP_PUBLISHER_VERSION: v1.8.24
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
+
+      - name: Version from tag, must match package.json and server.json
+        id: v
+        run: |
+          tag="${{ inputs.tag || github.event.release.tag_name }}"
+          version="${tag#v}"
+          for v in "$(node -p 'require("./package.json").version')" "$(node -p 'require("./server.json").version')"; do
+            if [ "$v" != "$version" ]; then echo "tag $tag != $v" >&2; exit 1; fi
+          done
+          case "$version" in *-*) echo "Prerelease $version: not published to the registry."; echo "skip=true" >> "$GITHUB_OUTPUT" ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the packages (image, npm)
+        if: steps.v.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          docker manifest inspect "ghcr.io/techeretic/sandy:${VERSION}" >/dev/null \
+            || { echo "ghcr.io/techeretic/sandy:${VERSION} is missing: did release.yml run for this tag?" >&2; exit 1; }
+          for i in $(seq 1 60); do
+            if npm view "@pshetye/sandy@${VERSION}" mcpName 2>/dev/null | grep -qx "io.github.techeretic/sandy"; then
+              echo "npm has @pshetye/sandy@${VERSION}"; exit 0
+            fi
+            echo "waiting for npm @pshetye/sandy@${VERSION} ($i/60)"; sleep 120
+          done
+          echo "@pshetye/sandy@${VERSION} is not on npm after 2 hours. Publish it, then: gh workflow run registry.yml -f tag=v${VERSION}" >&2
+          exit 1
+
+      - uses: sigstore/cosign-installer@v3
+        if: steps.v.outputs.skip != 'true'
+
+      - name: Install mcp-publisher (pinned, signature verified)
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob "$archive" \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher --help >/dev/null
+
+      - name: Validate, log in (OIDC), publish
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
