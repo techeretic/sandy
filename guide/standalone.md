@@ -126,7 +126,7 @@ All bodies are `application/json` (anything else → `415`); a foreign `Origin` 
 | Endpoint | Description |
 |----------|-------------|
 | `GET /health` | The capability/health report (same shape as `sandy check --json`). |
-| `POST /run` | Enqueue a run. Body: a raw request **or** `{ "template": "<name>" }`. → `202 { id, status }`. |
+| `POST /run` | Enqueue a run. Body: a raw request **or** `{ "template": "<name>" }`. → `202 { id, status }`. A `report.file` the configured report format can't be written under is refused with `400` before anything is queued or gathered, as `sandy run` does. |
 | `POST /ask` | Enqueue an ask. Body: `{ "goal": "<non-empty string>" }`. → `202 { id, status }`. |
 | `GET /jobs/:id` | Job status + result (claims, gaps, `reportPath`, `reportContent` / `reportArtifactB64`, `transcript`, and the `template` used when run from one). |
 | `GET /jobs/:id/events` | **SSE** progress stream for the job (`running`, `progress`, `done` / `error`). Late subscribers replay the accumulated progress, so the stream is race-free. |
