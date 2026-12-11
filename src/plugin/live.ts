@@ -90,6 +90,11 @@ export class LiveSession {
     return new LiveSession(resolved, options, { session, cache, fingerprint, inflight: 0, retired: false });
   }
 
+  /** The absolute path of the config this session follows. */
+  get configFile(): string {
+    return this.configPath;
+  }
+
   /** The session serving calls right now. */
   get session(): PluginSession {
     return this.current.session;

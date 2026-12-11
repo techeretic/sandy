@@ -4,6 +4,13 @@ The detailed history of what each Sandy release changed. Every version also has 
 
 This page used to be the "Status" section of the README.
 
+**v0.5.0 — add MCP servers from inside the session.** All 453 tests pass. New `sandy.import` tool (#100): ask Claude to add an MCP server and it no longer needs a `docker run` command or a reconnect.
+- Step 1, with a `source` (an https URL, or a file in the sandbox, holding an `mcp-servers.json` or an MCP Registry `server.json`) and `tools`, the allowlist per server: Sandy validates and stages the server, pinned by content hash, and returns a review.
+- Step 2, with the returned hash as `staged`: Sandy applies it with the CLI's checks (no overwrites, full re-validation, restored on refusal) and reloads, so the server works on the next call.
+- A URL is fetched only after **you** confirm, in Claude Code's own dialog (MCP elicitation). The model can't answer that dialog, and a client that can't show one gets no fetch. Each answer is an `import_consent` audit event.
+- File sources go through the same sandbox path check as `sandy.files.*`.
+- `/sandy:init` and the plugin guide now point at the tool.
+
 **v0.4.6 — dependency security fixes and complete tool hints.** All 445 tests pass. Production dependencies had 10 known advisories (2 critical, 4 high, 4 moderate); now there are none (#111). The MCP SDK goes from 1.30.0 to 1.32.2, fixing unbounded HTTP request bodies and batches, OAuth client credentials sent to a server-chosen authorization server, and more; zod goes to 4.6.7. Updated transitive packages include cross-spawn (Windows command injection), proxy-addr (IP spoofing), body-parser and fast-uri. Most of these were reachable only through HTTP mode, not the plugin's default stdio. CI now fails on any high or critical advisory in production dependencies. Every tool also declares all four MCP hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), written in its own registration where source scanners can see them, as strict directories require (#110).
 
 **v0.4.5 — ready for Anthropic's plugin directory.** All 444 tests pass. Every Sandy tool now has a title and MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so clients can tell the read-only tools from the ones that change things; a test checks every tool has them, before and after setup. The plugin manifest runs its launcher directly instead of through `sh`, and links the plugin guide, issues and a new privacy statement (`PRIVACY.md`: Sandy collects nothing and keeps everything in your project folder). New `plugin/README.md` says what the plugin runs, downloads and sends, with example requests. For issue #86.
