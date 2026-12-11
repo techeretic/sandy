@@ -4,6 +4,13 @@ The detailed history of what each Sandy release changed. Every version also has 
 
 This page used to be the "Status" section of the README.
 
+**v0.5.2 — security fixes from the November and December reviews.** All 466 tests pass.
+- **Redirects can't get around the network allowlist (#66, high).** MCP traffic over HTTP or SSE was checked against `sandbox.allowed_network` only at the first URL, and `fetch` followed redirects without checking them, so an allowed server could send Sandy's requests to any host. Every redirect hop is now checked; a refused hop is logged as `egress_blocked`, and a hop to another origin drops the credentials.
+- **Imports can't slip flags into `npx`/`uvx` (#66, medium).** An MCP Registry package's name and version must be a real npm or PyPI name and an exact version, so a name like `--registry=…` is refused. The import review (`sandy import` and `sandy.import`) now shows the exact command or URL each server runs.
+- **`sandy.report` says when the report wasn't written (#63).** The result now has `reportError` and `isError: true` instead of looking like success. A report filename the configured format can't use is refused before anything is gathered.
+- **`sandy serve` checks the report filename first (#64).** `POST /run` refuses a filename the format can't use with `400`, before queuing or gathering, like `sandy run`.
+- **CI hardening (#65).** CI's GitHub token is read-only, every GitHub Action is pinned to a commit, Dependabot keeps the pins current, and a test enforces both.
+
 **v0.5.1 — a clearer import confirmation.** All 453 tests pass. The dialog `sandy.import` shows before fetching a URL asked "Fetch this URL once" with no hint of how to answer. It's now a choice between "Yes, fetch it once" and "No, don't fetch", with "No" preselected, so pressing Enter fetches nothing, and its message says which to pick. Only "Yes, fetch it once" allows the fetch.
 
 **v0.5.0 — add MCP servers from inside the session.** All 453 tests pass. New `sandy.import` tool (#100): ask Claude to add an MCP server and it no longer needs a `docker run` command or a reconnect.
