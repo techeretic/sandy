@@ -72,8 +72,8 @@ export function probeSeatbelt(): boolean {
 }
 
 function inWslKernel(ctx: DetectionContext): boolean {
-  const release = ctx.env["WSL_DISTRO_NAME"] !== undefined;
-  if (release) return true;
+  // The kernel release, not WSL_DISTRO_NAME: a variable anyone can set is not
+  // evidence of a boundary (GHSA-v2v3-fqm8-wp3m), and real WSL always has this.
   try {
     return /microsoft/i.test(ctx.readFileSync("/proc/sys/kernel/osrelease"));
   } catch {
@@ -92,18 +92,20 @@ function inGvisor(ctx: DetectionContext): boolean {
   }
 }
 
-function inFirejail(ctx: DetectionContext): boolean {
+/** The firejail signals present, or none. */
+function firejailEvidence(ctx: DetectionContext): string[] {
   // Real firejail sets `container=firejail` (it does NOT set FIREJAIL=1 or
-  // create /.firejail in all builds). Keep the FIREJAIL env + /.firejail
-  // marker checks too: some builds/launch flags set those instead. Order here
+  // create /.firejail in all builds), and some builds give no other signal, so
+  // here the variable has to count. Keep the FIREJAIL env + /.firejail marker
+  // checks too: some builds/launch flags set those instead. Order here
   // matters — a firejail jail ON a Docker host must report firejail, so this
   // is checked before inDocker (whose cgroup/mountinfo heuristics would
   // otherwise win off the inherited host signals).
-  return (
-    ctx.env["FIREJAIL"] === "1" ||
-    ctx.env["container"] === "firejail" ||
-    ctx.fileExists("/.firejail")
-  );
+  const evidence: string[] = [];
+  if (ctx.env["container"] === "firejail") evidence.push("container=firejail");
+  if (ctx.env["FIREJAIL"] === "1") evidence.push("FIREJAIL=1");
+  if (ctx.fileExists("/.firejail")) evidence.push("/.firejail present");
+  return evidence;
 }
 
 /**
@@ -117,17 +119,17 @@ export function rootMountLine(mountinfo: string): string | undefined {
     .pop();
 }
 
-function inDocker(ctx: DetectionContext): boolean {
-  const evidence: string[] = [];
-  if (ctx.fileExists("/.dockerenv")) evidence.push("/.dockerenv present");
-  if (ctx.env["container"] === "docker") evidence.push("container=docker");
-  if (evidence.length > 0) return true;
+/**
+ * The container signals present, or none. Only file and kernel signals count:
+ * real Docker always creates /.dockerenv and never sets `container=docker`
+ * itself, so that variable alone proved nothing but that someone set it
+ * (GHSA-v2v3-fqm8-wp3m).
+ */
+function dockerEvidence(ctx: DetectionContext): string[] {
+  if (ctx.fileExists("/.dockerenv")) return ["/.dockerenv present"];
   try {
     const cgroup = ctx.readFileSync("/proc/1/cgroup");
-    if (/docker|kubepods|containerd/.test(cgroup)) {
-      evidence.push("/proc/1/cgroup matches container runtime");
-      return true;
-    }
+    if (/docker|kubepods|containerd/.test(cgroup)) return ["/proc/1/cgroup matches container runtime"];
   } catch {
     // not readable; keep checking
   }
@@ -138,13 +140,12 @@ function inDocker(ctx: DetectionContext): boolean {
     // match anywhere in the file would call a bare host "docker" (fail-open).
     const rootMount = rootMountLine(ctx.readFileSync("/proc/self/mountinfo"));
     if (rootMount !== undefined && /docker|containerd/.test(rootMount)) {
-      evidence.push("/proc/self/mountinfo matches container runtime");
-      return true;
+      return ["/proc/self/mountinfo matches container runtime"];
     }
   } catch {
     // not readable
   }
-  return evidence.length > 0;
+  return [];
 }
 
 /**
@@ -153,12 +154,15 @@ function inDocker(ctx: DetectionContext): boolean {
  */
 export function detectRuntime(ctx: DetectionContext = defaultContext()): RuntimeDetection {
   if (inGvisor(ctx)) return { runtime: "gvisor", evidence: ["gVisor sentry characteristics"] };
-  if (inFirejail(ctx)) return { runtime: "firejail", evidence: ["FIREJAIL env or /.firejail marker"] };
-  if (inDocker(ctx)) {
+  const firejail = firejailEvidence(ctx);
+  if (firejail.length > 0) return { runtime: "firejail", evidence: firejail };
+  const docker = dockerEvidence(ctx);
+  if (docker.length > 0) {
+    // The variable only refines the label of a container already proven.
     if (ctx.env["KUBERNETES_SERVICE_HOST"] !== undefined) {
-      return { runtime: "k8s-pod", evidence: ["container indicators + Kubernetes service env"] };
+      return { runtime: "k8s-pod", evidence: [...docker, "KUBERNETES_SERVICE_HOST set"] };
     }
-    return { runtime: "docker", evidence: ["container indicators"] };
+    return { runtime: "docker", evidence: docker };
   }
   if (inWslKernel(ctx)) return { runtime: "wsl", evidence: ["Microsoft WSL kernel signature"] };
   if (ctx.platform === "darwin" && ctx.seatbeltProbe?.() === true) {

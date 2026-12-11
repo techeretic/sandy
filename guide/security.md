@@ -39,6 +39,8 @@ The two startup refusals (no boundary; runtime mismatch) are the hard fails — 
 
 A non-matching dial throws `NetworkEgressError` and is audited (`egress_blocked`).
 
+> **Accepted limitation — the launcher is trusted.** Sandbox detection protects against a *mistake*: starting Sandy outside the boundary you declared. It does not protect against whoever starts Sandy, because that person or process can already run anything as you, with or without Sandy. Detection relies on file and kernel signals (`/.dockerenv`, PID 1's cgroup, the root mount, the kernel release, the gVisor `/dev/null` device, the macOS Seatbelt probe). The exceptions are firejail and Kata, which leave only environment variables (`container=firejail`, `FIREJAIL=1`, `KATA_CONTAINER=true`) in some builds. Those count on their own, so a launcher could set them to fake a sandbox. `sandy check` prints which signal it used. See GHSA-v2v3-fqm8-wp3m.
+
 > **Accepted limitation — DNS rebinding.** The guard matches by **hostname**, not by the resolved/pinned IP. A name whose DNS record changes between the check and the connection could in principle point elsewhere. This is the standard limitation class for hostname allowlists, and it is **accepted, not an oversight**: it is safe under the admin-controlled, internal-DNS trust model this project assumes (the internal DNS resolving the declared endpoints is itself operator-controlled, so "the declared hostname" and "its endpoint" are the same trust boundary). If a deployment ever runs under an **untrusted DNS**, pin the endpoints to IP literals or a pinned-identity proxy rather than relying on hostname matching. See [`docs/DECISIONS.md`](../docs/DECISIONS.md).
 
 ### PathConfinement
