@@ -28,6 +28,16 @@ jobs:
       # In-process conformance (no Docker needed) runs here too.
       - run: npm run test:conformance
 
+  # The published image (decision #14) builds and its commands run.
+  image:
+    needs: core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sandy:ci .
+      - run: docker run --rm sandy:ci sandy --version
+      - run: docker run --rm sandy:ci sh -c 'command -v sandy-mcp'
+
   # The SB-09/10 runtime-agnosticity matrix: the SAME config + request run under
   # Docker and under Firejail. Each leg is self-contained and fail-closed
   # (SANDY_REQUIRE=1) and uploads its behavior signature for the identity job.

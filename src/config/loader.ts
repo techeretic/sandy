@@ -123,7 +123,11 @@ export async function loadSandyConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<LoadedConfig> {
   const rawMain = await readFile(sandyPath, "utf8").catch((err) => {
-    throw new ConfigError(`cannot read config file ${sandyPath}: ${(err as Error).message}`);
+    const hint =
+      (err as NodeJS.ErrnoException).code === "ENOENT"
+        ? " (no config yet? `sandy init` writes a starter one with a demo MCP server)"
+        : "";
+    throw new ConfigError(`cannot read config file ${sandyPath}: ${(err as Error).message}${hint}`);
   });
 
   let mainJson: unknown;

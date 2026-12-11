@@ -1,0 +1,12 @@
+# Context for the root Dockerfile only (conformance/Dockerfile has its own needs).
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!README.md
+!LICENSE
+!src/**
+!bin/**
+!plugin/**
+!scripts/**

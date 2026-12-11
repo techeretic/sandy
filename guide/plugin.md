@@ -6,7 +6,38 @@ This is the "the host LLM plans, Sandy does the sandboxed work" split: the model
 
 ## Install
 
-Manual install (git repo + copy, no registry dependency — deliberate for locked-down environments):
+### From the marketplace (Claude Code, Docker)
+
+```text
+/plugin install sandy --marketplace techeretic/sandy     # Claude Code 2.1.275+
+# older: /plugin marketplace add techeretic/sandy, then /plugin install sandy@sandy
+/sandy:init                                             # starter sandy.json + demo MCP server
+```
+
+The plugin starts Sandy with `plugin/sandy-docker.sh`, which runs the pinned image `ghcr.io/techeretic/sandy:<version>` (decision #14). The container is the sandbox, so Sandy starts on any machine with Docker. The script:
+
+- mounts the project folder at the **same path** inside the container and works there, so paths in `sandy.json` mean the same thing on both sides;
+- runs as your user ID, so reports and audit logs are yours;
+- passes **no** host environment variables except `SANDY_CONFIG` and the names you list in `SANDY_PASS_ENV` (for example `SANDY_PASS_ENV="CRM_API_KEY JIRA_TOKEN"` for the tokens your `mcp-servers.json` references);
+- exits with the next step if Docker or `sandy.json` is missing.
+
+`SANDY_IMAGE` overrides the image (for a mirror, or a locally built `docker build -t sandy:local .`). The first start pulls the image from `ghcr.io`, so it needs network once. With no network, load the image from a file (`docker save` on a connected machine, `docker load` on this one) and set `SANDY_IMAGE` to it, or use the manual install below.
+
+Stdio MCP servers you declare run inside the same container. The image has Node, so `npx`-launched servers work. Anything else they need must be in the image or on the mounted folder.
+
+### Without Docker: npx, for a host that is already sandboxed
+
+If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Seatbelt), skip Docker and register the server directly:
+
+```bash
+claude mcp add sandy -- npx -y -p @pshetye/sandy sandy-mcp
+```
+
+This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.0`) if you need a fixed one.
+
+### Manual install (no registry, air-gapped)
+
+Git repo + copy, no registry dependency — deliberate for locked-down environments. The copied manifest runs the local build with `node`, not Docker:
 
 ```bash
 git clone https://github.com/techeretic/sandy.git sandy && cd sandy
@@ -51,7 +82,7 @@ const client = new SandyMcpClient({
 await client.connect();
 ```
 
-The installer copies the plugin manifest + the built `dist/` into your host's plugin directory. The manifest (`plugin/.claude-plugin/plugin.json`) declares `sandy` as a stdio MCP server that runs `node dist/plugin/mcp-server.js` and reads `sandy.json` from the working directory (or `$SANDY_CONFIG`).
+The installer copies the plugin manifest, the built `dist/`, `bin/` and the runtime dependencies (offline: the checkout's `node_modules`, pruned) into your host's plugin directory, and points the copied manifest at `node <dir>/dist/plugin/mcp-server.js`, which reads `sandy.json` from the working directory (or `$SANDY_CONFIG`).
 
 Then, **inside your sandbox**, make sure `sandy.json` (and its manifest) are reachable from the working directory and the MCP servers it declares are reachable. Run `sandy check` from the same sandbox to confirm before relying on the plugin.
 

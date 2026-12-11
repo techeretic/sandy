@@ -101,7 +101,16 @@ That run looks like this from the terminal, and this is the report it writes (ha
 
 ## Get started
 
-Sandy needs Node 22 or newer.
+**In Claude Code** (needs Docker, which becomes Sandy's sandbox):
+
+```text
+/plugin install sandy --marketplace techeretic/sandy
+/sandy:init
+```
+
+On Claude Code older than 2.1.275, add the marketplace first: `/plugin marketplace add techeretic/sandy`, then `/plugin install sandy@sandy`. `/sandy:init` writes a starter `sandy.json` with a demo MCP server: one tool allowed, one not, so the first gather shows a refused call. The [plugin guide](guide/plugin.md) covers running it without Docker.
+
+**As a CLI**, Sandy needs Node 22 or newer:
 
 ```bash
 npm install -g @pshetye/sandy
@@ -112,6 +121,7 @@ That gives you two commands: `sandy` (the CLI) and `sandy-mcp` (the MCP server f
 Then, from inside a sandbox:
 
 ```bash
+sandy init                                       # starter sandy.json + a demo MCP server (never overwrites)
 sandy check --config sandy.json                  # is the config valid, is the sandbox real, are the servers up?
 sandy run report.json --config sandy.json        # gather, then write a provenance-tracked report
 sandy run deals-emea --config sandy.json         # re-run a saved template
@@ -124,7 +134,7 @@ The [quickstart](guide/quickstart.md) walks through a first config, and [configu
 
 | Mode | Who does the thinking | How you start it |
 |------|------------------------|------------------|
-| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as thirteen `sandy.*` tools. | `./plugin/install.sh --dir <host-plugin-dir>`, which runs `sandy-mcp` over stdio. [Plugin guide](guide/plugin.md) |
+| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as thirteen `sandy.*` tools. | `/plugin install sandy --marketplace techeretic/sandy`, which runs `sandy-mcp` in Docker; or `./plugin/install.sh` where the host is already sandboxed. [Plugin guide](guide/plugin.md) |
 | **Standalone** | A small local model (Qwen3-4B) that runs inside the sandbox on loopback, for air-gapped use. | `bash scripts/provision-model.sh`, then `sandy ask "..."` or `sandy serve`. [Standalone guide](guide/standalone.md) |
 | **Over HTTP** | Any MCP client that can't spawn a process, such as a browser page. | `sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin <origin>`. [Details](guide/plugin.md#over-http-browser-and-remote-process-clients) |
 
