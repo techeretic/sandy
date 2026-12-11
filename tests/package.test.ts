@@ -57,6 +57,19 @@ describe("npm package", () => {
     }
   });
 
+  it("names one MCP Registry server everywhere it is verified (issue #78)", () => {
+    const server = JSON.parse(readFileSync(path.join(root, "server.json"), "utf8"));
+    expect(server.name).toBe("io.github.techeretic/sandy");
+    expect(pkg.mcpName, "npm ownership check").toBe(server.name);
+    const label = readFileSync(path.join(root, "Dockerfile"), "utf8").match(/io\.modelcontextprotocol\.server\.name="([^"]+)"/);
+    expect(label?.[1], "OCI ownership label").toBe(server.name);
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    const npm = server.packages.find((p: { registryType: string }) => p.registryType === "npm");
+    expect(npm.identifier).toBe(pkg.name);
+    const oci = server.packages.find((p: { registryType: string }) => p.registryType === "oci");
+    expect(oci.identifier).toMatch(/^ghcr\.io\/techeretic\/sandy:/);
+  });
+
   it("--version prints the package version", async () => {
     expect(VERSION).toBe(pkg.version);
     const out: string[] = [];
