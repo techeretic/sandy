@@ -2,7 +2,8 @@
 // sandy.init + sandy.status, and sandy.init turns on the full tool set in the
 // same session (tools/list_changed), so a fresh plugin install never shows a
 // failed server or needs a reconnect.
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -102,9 +103,11 @@ describe("setup mode (no sandy.json)", () => {
       const { tools } = await client.listTools();
       for (const t of tools) {
         expect(t.title, `${t.name} title`).toBeTruthy();
-        expect(t.annotations?.readOnlyHint, `${t.name} readOnlyHint`).toBeTypeOf("boolean");
-        expect(t.annotations?.openWorldHint, `${t.name} openWorldHint`).toBeTypeOf("boolean");
-        if (!t.annotations?.readOnlyHint) expect(t.annotations?.destructiveHint, `${t.name} destructiveHint`).toBeTypeOf("boolean");
+        // All four hints, as explicit booleans: OpenAI's directory rejects a tool missing any (#110).
+        for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
+          expect(t.annotations?.[hint], `${t.name} ${hint}`).toBeTypeOf("boolean");
+        }
+        if (t.annotations?.readOnlyHint) expect(t.annotations.destructiveHint, `${t.name}: read-only can't be destructive`).toBe(false);
       }
       return tools;
     };
@@ -116,6 +119,20 @@ describe("setup mode (no sandy.json)", () => {
     expect(byName["sandy.files.read"]?.readOnlyHint).toBe(true);
     expect(byName["sandy.files.delete"]?.destructiveHint).toBe(true);
     expect(byName["sandy.write"]?.destructiveHint).toBe(true);
+    // sandy.reload is registered only with a live config; it's in this list too.
+    expect(byName["sandy.reload"]?.readOnlyHint).toBe(true);
+  });
+
+  it("writes every tool's hints in its registerTool call, where source scanners can see them (#110)", async () => {
+    const src = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/plugin/mcp-server.ts"), "utf8");
+    const calls = src.split("registerTool(").slice(1).map((c) => c.slice(0, c.indexOf("description")));
+    expect(calls.length).toBe(16);
+    for (const c of calls) {
+      const name = c.match(/"(sandy\.[a-z.]+)"/)?.[1];
+      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]) {
+        expect(c, `${name} ${hint}`).toMatch(new RegExp(`${hint}: (true|false)`));
+      }
+    }
   });
 
   it("loads a config that appeared meanwhile instead of writing one", async () => {
