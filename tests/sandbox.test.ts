@@ -115,6 +115,24 @@ describe("detectRuntime", () => {
     expect(detectRuntime(ctx({ readFileSync })).runtime).toBe("none");
   });
 
+  it("an environment variable alone is not proof of Docker or WSL (GHSA-v2v3-fqm8-wp3m)", () => {
+    // Real Docker always creates /.dockerenv and never sets container=docker;
+    // real WSL's kernel release names Microsoft. A variable anyone can set
+    // must not be the only evidence for either.
+    expect(detectRuntime(ctx({ env: { container: "docker" } })).runtime).toBe("none");
+    expect(detectRuntime(ctx({ env: { container: "docker", KUBERNETES_SERVICE_HOST: "10.0.0.1" } })).runtime).toBe("none");
+    expect(detectRuntime(ctx({ env: { WSL_DISTRO_NAME: "Ubuntu" } })).runtime).toBe("none");
+  });
+
+  it("evidence names the signal that fired", () => {
+    expect(detectRuntime(ctx({ fileExists: (p) => p === "/.dockerenv" })).evidence).toEqual(["/.dockerenv present"]);
+    expect(detectRuntime(ctx({ env: { container: "firejail" } })).evidence).toEqual(["container=firejail"]);
+    expect(
+      detectRuntime(ctx({ env: { KUBERNETES_SERVICE_HOST: "10.0.0.1" }, readFileSync: (p) => (p === "/proc/1/cgroup" ? "0::/kubepods/x\n" : "") }))
+        .evidence,
+    ).toEqual(["/proc/1/cgroup matches container runtime", "KUBERNETES_SERVICE_HOST set"]);
+  });
+
   it("detects none on a plain host", () => {
     expect(detectRuntime(ctx({})).runtime).toBe("none");
   });
