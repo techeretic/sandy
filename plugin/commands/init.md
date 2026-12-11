@@ -1,16 +1,18 @@
 ---
-description: Write a starter Sandy config (sandy.json + a demo MCP server) in this project
-allowed-tools: Bash(docker run:*)
+description: Set Sandy up in this project (starter sandy.json + a demo MCP server)
 ---
 
-Set up Sandy in the current project folder.
+Set Sandy up in the current project folder.
 
-1. Check that `sandy.json`, `mcp-servers.json` and `demo-request.json` don't already exist here. If any does, stop and say so: `sandy init` never overwrites.
-2. Run, from the project folder:
+1. Call Sandy's `sandy.init` tool with no arguments. It writes `sandy.json`, `mcp-servers.json` and `demo-request.json` (never overwriting), then turns on Sandy's full tool set in this session. If a `sandy.json` already exists, it loads that instead.
+2. Tell the user which files were written, in one or two lines.
+3. Offer to run the demo: call `sandy.gather` with the `goal` and `gather` tasks from `demo-request.json`. One call returns a claim; `export_all` comes back as a gap because it isn't on the allowlist. That refusal is Sandy working as intended.
+4. To test their own MCP server next, they add it with `sandy import <server.json|url> --tools <name>=<tool,...> --apply`, run inside the sandbox:
 
    ```sh
-   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" ghcr.io/techeretic/sandy:0.4.1 sandy init
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" ghcr.io/techeretic/sandy:0.4.2 sandy import <source> --tools <name>=<tool,...> --apply
    ```
 
-3. Tell the user what was written and that they should run `/mcp` to reconnect the `sandy` server. Then offer to try the demo: call `sandy.gather` with the tasks in `demo-request.json`. One call succeeds and one, `export_all`, is refused because it isn't on the allowlist.
-4. To test their own MCP server next, they add it with `sandy import <server.json|url> --tools <name>=<tool,...> --apply`, run through the same `docker run ... ghcr.io/techeretic/sandy:0.4.1` prefix.
+   then call `sandy.status` to see it connected (Sandy picks up a changed config when the session restarts: `/mcp` → sandy → Reconnect).
+
+If the `sandy.init` tool isn't available, the `sandy` MCP server didn't start: check that Docker is installed and running, then reconnect it with `/mcp`.

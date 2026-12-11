@@ -11,7 +11,7 @@ This is the "the host LLM plans, Sandy does the sandboxed work" split: the model
 ```text
 /plugin install sandy --marketplace techeretic/sandy     # Claude Code 2.1.275+
 # older: /plugin marketplace add techeretic/sandy, then /plugin install sandy@sandy
-/sandy:init                                             # starter sandy.json + demo MCP server
+/sandy:init                                             # starter sandy.json + demo MCP server, tools turn on in place
 ```
 
 The plugin starts Sandy with `plugin/sandy-docker.sh`, which runs the pinned image `ghcr.io/techeretic/sandy:<version>` (decision #14). The container is the sandbox, so Sandy starts on any machine with Docker. The script:
@@ -19,7 +19,9 @@ The plugin starts Sandy with `plugin/sandy-docker.sh`, which runs the pinned ima
 - mounts the project folder at the **same path** inside the container and works there, so paths in `sandy.json` mean the same thing on both sides;
 - runs as your user ID, so reports and audit logs are yours;
 - passes **no** host environment variables except `SANDY_CONFIG` and the names you list in `SANDY_PASS_ENV` (for example `SANDY_PASS_ENV="CRM_API_KEY JIRA_TOKEN"` for the tokens your `mcp-servers.json` references);
-- exits with the next step if Docker or `sandy.json` is missing.
+- exits with the next step if Docker is missing or not running.
+
+**First run (setup mode).** With no `sandy.json` in the folder, Sandy still starts, inside its container, and offers two tools: `sandy.init` and `sandy.status`. `sandy.init` (which `/sandy:init` calls) writes the starter config, loads it with the usual sandbox check, then swaps in the full `sandy.*` tool set in the same session with one `tools/list_changed`, so there is nothing to reconnect. If the config can't start (a runtime mismatch, a bad manifest), `sandy.init` returns the error and stays available; fix the file and call it again. Setup mode only starts where a sandbox is detected: on a bare host Sandy still refuses to start. It applies to stdio; `--http` still needs a config.
 
 `SANDY_IMAGE` overrides the image (for a mirror, or a locally built `docker build -t sandy:local .`). The first start pulls the image from `ghcr.io`, so it needs network once. With no network, load the image from a file (`docker save` on a connected machine, `docker load` on this one) and set `SANDY_IMAGE` to it, or use the manual install below.
 
@@ -33,7 +35,7 @@ If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Sea
 claude mcp add sandy -- npx -y -p @pshetye/sandy sandy-mcp
 ```
 
-This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.1`) if you need a fixed one.
+This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.2`) if you need a fixed one.
 
 ### Manual install (no registry, air-gapped)
 

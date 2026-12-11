@@ -1,4 +1,6 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { access } from "node:fs/promises";
+import { z } from "zod";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
@@ -35,29 +37,36 @@ export interface SandyMcpServerOptions {
   api: import("./api.js").SandyPluginAPI;
 }
 
+/** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
+const SERVER_INFO = { name: "sandy", version: "0.4.2" };
+
+// Wrap a host-facing handler so its result is JSON-encoded into an MCP text
+// block, and any error is surfaced in-band (an LLM reads the tool result, so
+// a thrown error is lost; a ToolInputError carries field-level issues the
+// host can act on).
+type ToolContent = { content: Array<{ type: "text"; text: string }> };
+const text = (data: unknown): ToolContent => ({
+  content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+});
+const wrap =
+  (fn: (args: Record<string, unknown>) => Promise<unknown> | unknown): ((args: Record<string, unknown>) => Promise<ToolContent>) =>
+  async (args) => {
+    try {
+      return text(await fn(args));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return text({ error: message, isError: true });
+    }
+  };
+
 export function createSandyMcpServer(options: SandyMcpServerOptions): McpServer {
-  const { api } = options;
-  const server = new McpServer({ name: "sandy", version: "0.4.1" });
+  const server = new McpServer(SERVER_INFO);
+  registerSandyTools(server, options.api);
+  return server;
+}
 
-  // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
-  // block, and any error is surfaced in-band (an LLM reads the tool result, so
-  // a thrown error is lost; a ToolInputError carries field-level issues the
-  // host can act on).
-  type ToolContent = { content: Array<{ type: "text"; text: string }> };
-  const text = (data: unknown): ToolContent => ({
-    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-  });
-  const wrap =
-    (fn: (args: Record<string, unknown>) => Promise<unknown> | unknown): ((args: Record<string, unknown>) => Promise<ToolContent>) =>
-    async (args) => {
-      try {
-        return text(await fn(args));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return text({ error: message, isError: true });
-      }
-    };
-
+/** Register the full `sandy.*` tool set on a server (also used when setup mode finishes). */
+export function registerSandyTools(server: McpServer, api: import("./api.js").SandyPluginAPI): void {
   server.registerTool(
     "sandy.gather",
     {
@@ -173,7 +182,136 @@ export function createSandyMcpServer(options: SandyMcpServerOptions): McpServer 
     { description: "Rename/move a file or directory inside the sandbox. Confirmation-gated.", inputSchema: filesRenameInput.shape },
     wrap((args) => api.filesRename(args)),
   );
+}
 
+async function exists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const SETUP_INSTRUCTIONS =
+  "Sandy is running inside its sandbox but this folder has no sandy.json yet, so only setup tools are available. " +
+  "Call sandy.init to write a starter config (a demo MCP server and demo-request.json); Sandy's full tool set " +
+  "(sandy.gather, sandy.report, sandy.files.*, ...) then appears in this same session, with no reconnect.";
+
+/**
+ * Setup mode (issue #96): the server for a folder with no config yet. Instead
+ * of exiting (which a host shows as a failed server until someone reconnects
+ * it), it offers `sandy.init` and `sandy.status`. `sandy.init` writes the
+ * starter config, composes Sandy from it exactly as a normal start does
+ * (sandbox check, MCP fleet, audit), then swaps in the full tool set and
+ * notifies the host (`tools/list_changed`).
+ *
+ * The sandbox rule holds: setup mode starts only when a boundary is detected;
+ * a bare host gets the same refusal as before, just with a setup hint.
+ */
+export async function startSandySetupServer(
+  configPath: string,
+  transport: Transport,
+  options: import("./state.js").SandyPluginOptions = {},
+): Promise<McpServer> {
+  const { detectRuntime } = await import("../sandbox/detect.js");
+  const { SANDBOX_RUNTIMES } = await import("../config/schema.js");
+  const { runInit } = await import("../init.js");
+  const { SessionCache } = await import("./state.js");
+  const { SandyPluginAPI } = await import("./api.js");
+
+  const detection = (options.detection ?? detectRuntime)();
+  if (detection.runtime === "none") {
+    throw new Error(
+      `no config at ${configPath} and no sandbox detected. Sandy only starts inside a sandbox: ` +
+        "run it in Docker (the Claude Code plugin does this for you), or write a config with `sandy init --runtime <rt>` inside your sandbox.",
+    );
+  }
+
+  const server = new McpServer(SERVER_INFO, { instructions: SETUP_INSTRUCTIONS });
+  const cache = new SessionCache(options);
+  const setupTools: RegisteredTool[] = [];
+
+  setupTools.push(
+    server.registerTool(
+      "sandy.status",
+      {
+        description: "Report Sandy's state. Before setup: not configured yet; call sandy.init.",
+        inputSchema: {},
+      },
+      wrap(async () => ({
+        configured: false,
+        config: configPath,
+        sandbox: detection.runtime,
+        next: "Call sandy.init to write a starter config and turn on Sandy's tools.",
+      })),
+    ),
+  );
+
+  setupTools.push(
+    server.registerTool(
+      "sandy.init",
+      {
+        description:
+          "Set Sandy up in this folder: write a starter sandy.json (with a demo MCP server and demo-request.json; never overwrites), " +
+          "then turn on Sandy's full tool set in this session. If a sandy.json already exists, it is loaded instead.",
+        inputSchema: {
+          runtime: z
+            .enum(SANDBOX_RUNTIMES)
+            .optional()
+            .describe(`Sandbox runtime to declare. Default: the detected one (${detection.runtime}).`),
+        },
+      },
+      wrap(async (args) => {
+        let written: string[] = [];
+        if (!(await exists(configPath))) {
+          const result = await runInit({
+            configPath,
+            runtime: args["runtime"] as string | undefined,
+            version: SERVER_INFO.version,
+            detect: () => detection,
+          });
+          written = result.written;
+        }
+        let session: import("./state.js").PluginSession;
+        try {
+          session = await cache.get(configPath);
+        } catch (err) {
+          return {
+            configured: false,
+            written,
+            error: `${configPath} exists but Sandy could not start from it: ${(err as Error).message}`,
+            next: "Fix the config, then call sandy.init again to load it.",
+            isError: true,
+          };
+        }
+        // Swap the tool set with one tools/list_changed, not one per tool.
+        const notify = server.sendToolListChanged.bind(server);
+        server.sendToolListChanged = () => {};
+        try {
+          for (const tool of setupTools.splice(0)) tool.remove();
+          registerSandyTools(server, new SandyPluginAPI(session));
+        } finally {
+          server.sendToolListChanged = notify;
+        }
+        notify();
+        return {
+          configured: true,
+          written,
+          config: configPath,
+          sandbox: detection.runtime,
+          next:
+            "Sandy is ready; its tools are now available. Try the demo: call sandy.gather with the goal and gather " +
+            "tasks from demo-request.json. One call succeeds; export_all is refused because it is not on the allowlist.",
+        };
+      }),
+    ),
+  );
+
+  server.server.onclose = () => {
+    void cache.closeAll();
+  };
+  await server.connect(transport);
   return server;
 }
 
@@ -184,10 +322,13 @@ export function createSandyMcpServer(options: SandyMcpServerOptions): McpServer 
 export async function startSandyMcpServer(
   configPath: string,
   transport: Transport = new StdioServerTransport(),
+  options: import("./state.js").SandyPluginOptions = {},
 ): Promise<McpServer> {
+  // No config yet: start in setup mode rather than exit (issue #96).
+  if (!(await exists(configPath))) return startSandySetupServer(configPath, transport, options);
   const { SessionCache } = await import("./state.js");
   const { SandyPluginAPI } = await import("./api.js");
-  const cache = new SessionCache({});
+  const cache = new SessionCache(options);
   const session = await cache.get(configPath);
   const api = new SandyPluginAPI(session);
   const server = createSandyMcpServer({ api });
