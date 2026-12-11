@@ -33,7 +33,7 @@ If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Sea
 claude mcp add sandy -- npx -y -p @pshetye/sandy sandy-mcp
 ```
 
-This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.0`) if you need a fixed one.
+This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.1`) if you need a fixed one.
 
 ### Manual install (no registry, air-gapped)
 
