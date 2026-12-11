@@ -67,7 +67,11 @@ async function start(opts: { elicitation?: Answer } = {}) {
     client.setRequestHandler(ElicitRequestSchema, async (req) => {
       asked.push(String(req.params.message));
       if (answer === "cancel") return { action: "cancel" };
-      return { action: "accept", content: { allow: answer === "allow" } };
+      // The form offers the two answers as a choice, with "No" preselected (#100 follow-up).
+      const decision = (req.params as unknown as { requestedSchema: { properties: { decision: { enum: string[]; default: string } } } }).requestedSchema.properties.decision;
+      expect(decision.default).toBe("No, don't fetch");
+      expect(decision.enum).toEqual(["No, don't fetch", "Yes, fetch it once"]);
+      return { action: "accept", content: { decision: answer === "allow" ? "Yes, fetch it once" : "No, don't fetch" } };
     });
   }
   await client.connect(clientT);
@@ -126,6 +130,7 @@ describe("sandy.import (issue #100)", () => {
     const staged = await call(client, "sandy.import", { source: url, tools: { crm: ["read_deals"] } });
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain(url);
+    expect(asked[0]).toContain('Choose "Yes, fetch it once" to allow it');
     expect(hits()).toBe(1);
     expect(staged.staged).toMatch(/^[0-9a-f]{64}$/);
     expect(staged.source).toBe(url);
