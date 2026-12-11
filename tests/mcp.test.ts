@@ -1,5 +1,8 @@
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -18,6 +21,7 @@ import {
   type McpCallRecord,
   type McpServer,
 } from "../src/index.js";
+import { egressCheckedFetch } from "../src/mcp/http.js";
 import {
   makeInMemoryServer,
   serverConfig,
@@ -382,6 +386,79 @@ describe("guardedFetch", () => {
   it("blocks undeclared endpoints with NetworkEgressError (VPN-02)", async () => {
     const fetchWithGuard = guardedFetch(guard, inner);
     await expect(fetchWithGuard("https://evil.example.com:8443")).rejects.toThrow(NetworkEgressError);
+  });
+});
+
+describe("guardedFetch: redirects (security review #66)", () => {
+  // Two real local servers: "allowed" is in the allowlist and redirects;
+  // "internal" stands in for a host the allowlist leaves out (a metadata
+  // endpoint, an internal service). Node's fetch follows redirects inside one
+  // call, so only a per-hop check keeps "internal" unreachable.
+  async function serve(handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<{ port: number; close: () => Promise<void> }> {
+    const srv = createServer(handler);
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as AddressInfo).port;
+    return { port, close: () => new Promise<void>((r) => srv.close(() => r())) };
+  }
+
+  it("refuses a redirect to a host the allowlist leaves out, and never contacts it", async () => {
+    const hits: string[] = [];
+    const internal = await serve((req, res) => {
+      hits.push(String(req.headers.authorization));
+      res.end("secret metadata");
+    });
+    const allowed = await serve((_req, res) => {
+      res.writeHead(302, { location: `http://127.0.0.2:${internal.port}/latest/meta-data/` });
+      res.end();
+    });
+    const blocked: string[] = [];
+    try {
+      const guard = new NetworkGuard([`127.0.0.1:${allowed.port}`]);
+      const f = egressCheckedFetch(guard, globalThis.fetch as FetchLike, (target) => blocked.push(target));
+      await expect(
+        f(`http://127.0.0.1:${allowed.port}/mcp`, { headers: { Authorization: "Bearer tok" } }),
+      ).rejects.toThrow(NetworkEgressError);
+      expect(hits, "the redirect target was contacted").toEqual([]);
+      expect(blocked).toEqual([`http://127.0.0.2:${internal.port}/latest/meta-data/`]);
+    } finally {
+      await allowed.close();
+      await internal.close();
+    }
+  });
+
+  it("follows a redirect to an allowed target, and drops credentials when the origin changes", async () => {
+    const seen: Array<{ path: string; auth: string | undefined }> = [];
+    const second = await serve((req, res) => {
+      seen.push({ path: req.url!, auth: req.headers.authorization });
+      res.end("ok");
+    });
+    const first = await serve((req, res) => {
+      seen.push({ path: req.url!, auth: req.headers.authorization });
+      if (req.url === "/mcp") {
+        res.writeHead(307, { location: "/mcp/" }); // same origin: credentials kept
+      } else {
+        res.writeHead(308, { location: `http://127.0.0.1:${second.port}/mcp` }); // new origin
+      }
+      res.end();
+    });
+    try {
+      const guard = new NetworkGuard([`127.0.0.1:${first.port}`, `127.0.0.1:${second.port}`]);
+      const f = egressCheckedFetch(guard);
+      const res = await f(`http://127.0.0.1:${first.port}/mcp`, {
+        method: "POST",
+        headers: { Authorization: "Bearer tok", "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(await res.text()).toBe("ok");
+      expect(seen).toEqual([
+        { path: "/mcp", auth: "Bearer tok" },
+        { path: "/mcp/", auth: "Bearer tok" },
+        { path: "/mcp", auth: undefined },
+      ]);
+    } finally {
+      await first.close();
+      await second.close();
+    }
   });
 });
 

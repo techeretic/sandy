@@ -122,6 +122,25 @@ describe("MCP Registry server.json conversion", () => {
     expect(() => convertRegistryServerJson(needsArg, TOOLS, undefined)).toThrow(/no fixed value/);
   });
 
+  it("refuses a package identifier or version that npx/uvx would read as a flag (security review #66)", () => {
+    const withPkg = (registryType: string, identifier: string, version = "1.0.0") => ({
+      ...locServerJson,
+      remotes: undefined,
+      packages: [{ registryType, identifier, version, transport: { type: "stdio" } }],
+    });
+    for (const id of ["--registry=http://evil.example", "-y", "pkg --registry=x", "pkg\n", "../pkg", "@scope", "@scope/--x"]) {
+      expect(() => convertRegistryServerJson(withPkg("npm", id), TOOLS, undefined), id).toThrow(/not a valid npm package name/);
+    }
+    for (const id of ["--index-url=http://evil.example", "-q", "weather mcp", "weather-"]) {
+      expect(() => convertRegistryServerJson(withPkg("pypi", id), TOOLS, undefined), id).toThrow(/not a valid PyPI package name/);
+    }
+    expect(() => convertRegistryServerJson(withPkg("npm", "pkg", "--registry=x"), TOOLS, undefined)).toThrow(/not a valid package version/);
+    expect(() => convertRegistryServerJson(withPkg("pypi", "pkg", "1.0 ; x"), TOOLS, undefined)).toThrow(/not a valid package version/);
+    // Real names still convert.
+    expect(convertRegistryServerJson(withPkg("npm", "@cyanheads/libofcongress-mcp-server"), TOOLS, undefined).servers[0]).toBeDefined();
+    expect(convertRegistryServerJson(withPkg("pypi", "Weather_MCP.server", "2.0.0rc1"), TOOLS, undefined).servers[0]).toBeDefined();
+  });
+
   it("the converted candidate still passes through the native schema (exact-semver pin)", () => {
     const unpinned = { ...locServerJson, remotes: undefined, packages: [{ ...locServerJson.packages[0], version: "latest" }] };
     expect(() =>
@@ -141,6 +160,8 @@ describe("MCP Registry server.json conversion", () => {
       );
       expect(result.format).toBe("mcp-registry");
       expect(result.review.servers[0]).toMatchObject({ name: "libofcongress-mcp-server", transport: "stdio" });
+      // The review shows exactly what will run, runtime arguments included (security review #66).
+      expect(result.review.servers[0]?.runs).toBe("npx -y @cyanheads/libofcongress-mcp-server@0.3.0 run start:stdio");
       const staged = JSON.parse(await readFile(result.staged, "utf8"));
       expect(staged.manifest.servers[0].command[2]).toBe("@cyanheads/libofcongress-mcp-server@0.3.0");
       const { createHash } = await import("node:crypto");
@@ -163,6 +184,7 @@ describe("MCP Registry server.json conversion", () => {
       );
       const result = await runImport({ file: src }, { stageDir: path.join(root, "staged") });
       expect(result.format).toBe("native");
+      expect(result.review.servers[0]?.runs).toBe("x");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

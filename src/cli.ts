@@ -654,6 +654,7 @@ function formatImportText(r: ImportResult, auditFile?: string, toolsGiven = fals
   lines.push(`  servers:`);
   for (const s of r.review.servers) {
     lines.push(`    • ${s.name} (${s.transport}) — allows ${s.allowedTools.join(", ")} of ${s.exposedCount} exposed`);
+    lines.push(`      runs: ${s.runs}`);
   }
   if (r.review.networkLines.length > 0) {
     lines.push(`  add to sandbox.allowed_network:`);

@@ -59,6 +59,18 @@ const PACKAGE_RUNNERS: Record<string, (identifier: string, version: string) => s
   pypi: (id, v) => ["uvx", `${id}==${v}`],
 };
 
+/**
+ * What a package name may look like per registry. The name is handed to
+ * npx/uvx as an argument, so one that starts with "-" would be read as a flag
+ * (e.g. "--registry=…" sends the install to another index): security review #66.
+ */
+const PACKAGE_NAMES: Record<string, { label: string; pattern: RegExp }> = {
+  npm: { label: "npm", pattern: /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[A-Za-z0-9][A-Za-z0-9._~-]*$/ },
+  pypi: { label: "PyPI", pattern: /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/ },
+};
+/** An exact version, as both registries spell one: no leading "-", no spaces or specifiers. */
+const PACKAGE_VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_-]*$/;
+
 const REMOTE_TRANSPORTS: Record<string, "http" | "sse"> = {
   "streamable-http": "http",
   sse: "sse",
@@ -163,6 +175,15 @@ function packageEntry(json: RegistryServerJson, name: string, packages: Registry
   }
   if (typeof pkg.identifier !== "string" || typeof pkg.version !== "string") {
     throw new RegistryConversionError(`package for "${json.name}" is missing its identifier or version`);
+  }
+  const names = PACKAGE_NAMES[pkg.registryType as string];
+  if (names !== undefined && (pkg.identifier.length > 214 || !names.pattern.test(pkg.identifier))) {
+    throw new RegistryConversionError(
+      `package for "${json.name}": ${JSON.stringify(pkg.identifier)} is not a valid ${names.label} package name`,
+    );
+  }
+  if (pkg.version.length > 128 || !PACKAGE_VERSION.test(pkg.version)) {
+    throw new RegistryConversionError(`package for "${json.name}": ${JSON.stringify(pkg.version)} is not a valid package version`);
   }
   const runner = PACKAGE_RUNNERS[pkg.registryType as string] as (id: string, v: string) => string[];
   const [exe, ...runnerArgs] = runner(pkg.identifier, pkg.version);

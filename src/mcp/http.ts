@@ -20,23 +20,68 @@ export type HttpAuth =
 
 /**
  * Wrap a fetch so every request is checked against the egress guard first
- * (SB-07, VPN-02). `onBlocked` runs before the refusal is rethrown.
+ * (SB-07, VPN-02), including each hop of a redirect, which fetch would
+ * otherwise follow unchecked. `onBlocked` runs before the refusal is rethrown.
  */
 export function egressCheckedFetch(
   guard: EgressGuard,
   inner: FetchLike = globalThis.fetch as FetchLike,
   onBlocked?: (target: string, err: unknown) => void,
 ): FetchLike {
-  return async (url: string | URL, init?: RequestInit) => {
-    const target = typeof url === "string" ? url : url.toString();
+  const check = (target: string): void => {
     try {
       guard.assert(target);
     } catch (err) {
       onBlocked?.(target, err);
       throw err;
     }
-    return inner(url, init);
   };
+  return async (url: string | URL, init?: RequestInit) => {
+    let target = typeof url === "string" ? url : url.toString();
+    check(target);
+    // fetch follows redirects inside one call, out of the guard's sight: a
+    // server on the allowlist could send Sandy anywhere (security review #66).
+    // So redirects are taken one hop at a time, and every hop is checked.
+    let current: RequestInit = { ...init, redirect: "manual" };
+    for (let hop = 0; ; hop++) {
+      const res = await inner(target, current);
+      const location = REDIRECT_STATUSES.has(res.status) ? res.headers.get("location") : null;
+      if (location === null || init?.redirect === "manual") return res;
+      if (init?.redirect === "error") throw new TypeError(`redirect ${res.status} from ${target} (redirect: "error")`);
+      if (hop >= MAX_REDIRECTS) throw new TypeError(`too many redirects (max ${MAX_REDIRECTS}) from ${target}`);
+      await res.body?.cancel().catch(() => {});
+      const next = new URL(location, target);
+      check(next.toString());
+      current = redirectedInit(current, res.status, new URL(target).origin !== next.origin);
+      target = next.toString();
+    }
+  };
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 5;
+
+/**
+ * The request for the next hop, as fetch itself would make it: 303 (and 301/302
+ * after a POST) becomes a GET without a body; a hop to another origin drops the
+ * credentials, so a token for the allowed server never reaches the next one.
+ */
+function redirectedInit(init: RequestInit, status: number, crossOrigin: boolean): RequestInit {
+  const method = (init.method ?? "GET").toUpperCase();
+  const toGet = status === 303 ? method !== "HEAD" : (status === 301 || status === 302) && method === "POST";
+  const headers = new Headers(init.headers);
+  if (toGet) {
+    for (const h of ["content-type", "content-length", "content-encoding", "content-language", "content-location"]) headers.delete(h);
+  }
+  if (crossOrigin) {
+    for (const h of ["authorization", "proxy-authorization", "cookie"]) headers.delete(h);
+  }
+  const next: RequestInit = { ...init, headers };
+  if (toGet) {
+    next.method = "GET";
+    delete next.body;
+  }
+  return next;
 }
 
 /**

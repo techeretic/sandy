@@ -100,7 +100,12 @@ export interface ImportResult {
   source: string;
   applied: boolean;
   review: {
-    servers: Array<{ name: string; transport: string; allowedTools: string[]; exposedCount: number }>;
+    /**
+     * `runs` is exactly what applying starts: the command line of a stdio
+     * server, the URL of a remote one. The review is what the user approves,
+     * so it must show what will execute (security review #66).
+     */
+    servers: Array<{ name: string; transport: string; runs: string; allowedTools: string[]; exposedCount: number }>;
     networkLines: string[];
     envNames: string[];
   };
@@ -352,6 +357,22 @@ function applyToolsFilter(
 }
 
 /** Compute the exact `allowed_network` entries for remote servers (same port-reconstruction rule as endpointMatches). */
+/** The review's per-server lines: what each server runs, and which tools it may use. */
+function reviewServers(manifest: McpServersManifest): ImportResult["review"]["servers"] {
+  return manifest.servers.map((s) => ({
+    name: s.name,
+    transport: s.transport,
+    runs: s.transport === "stdio" ? (s.command ?? []).map(shellWord).join(" ") : String(s.url ?? ""),
+    allowedTools: s.allowed_tools,
+    exposedCount: s.capabilities.length,
+  }));
+}
+
+/** One argv element as it would be typed: quoted when it holds anything but plain characters, so nothing hides in it. */
+function shellWord(arg: string): string {
+  return /^[A-Za-z0-9@%+=:,./_~-]+$/.test(arg) ? arg : JSON.stringify(arg);
+}
+
 function computeNetworkLines(servers: McpServersManifest["servers"]): string[] {
   const lines: string[] = [];
   for (const server of servers) {
@@ -590,12 +611,7 @@ export async function applyStagedImport(hash: string, opts: ImportOptions = {}):
     source: staged.source,
     applied: true,
     review: {
-      servers: manifest.servers.map((s) => ({
-        name: s.name,
-        transport: s.transport,
-        allowedTools: s.allowed_tools,
-        exposedCount: s.capabilities.length,
-      })),
+      servers: reviewServers(manifest),
       networkLines: staged.networkLines,
       envNames: staged.envNames,
     },
@@ -674,12 +690,7 @@ export async function runImport(source: ImportSource, opts: ImportOptions = {}):
     source: origin,
     applied,
     review: {
-      servers: manifest.servers.map((s) => ({
-        name: s.name,
-        transport: s.transport,
-        allowedTools: s.allowed_tools,
-        exposedCount: s.capabilities.length,
-      })),
+      servers: reviewServers(manifest),
       networkLines: staged.networkLines,
       envNames: staged.envNames,
     },
