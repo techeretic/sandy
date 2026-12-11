@@ -29,6 +29,12 @@ The plugin starts Sandy with `plugin/sandy-docker.sh`, which runs the pinned ima
 
 Stdio MCP servers you declare run inside the same container. The image has Node, so `npx`-launched servers work. Anything else they need must be in the image or on the mounted folder.
 
+### Other MCP clients (VS Code, Claude Desktop, ...)
+
+The README's **Install in VS Code** button and JSON snippet run the same image directly: `docker run -i --rm --init -v <project>:<project> -w <project> ghcr.io/techeretic/sandy:<version> sandy-mcp`. VS Code fills in `${workspaceFolder}`; for Claude Desktop and others, put your project's absolute path in. Setup mode and config reload work the same as in the plugin.
+
+Without the plugin's launcher, the container runs as the image's user (uid 1000), not as you. On most single-user Linux machines and on Docker Desktop that makes no difference. If your uid isn't 1000 and Sandy can't write to the folder, add `"--user", "<uid>:<gid>"` (from `id -u` and `id -g`) after `"--init"`. To pass tokens your `mcp-servers.json` references, add `"-e", "NAME"` pairs and set them in the client's `env`.
+
 ### Without Docker: npx, for a host that is already sandboxed
 
 If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Seatbelt), skip Docker and register the server directly:

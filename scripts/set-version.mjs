@@ -49,6 +49,7 @@ json("server.json", (s) => {
 });
 edit("plugin/sandy-docker.sh", (t) => t.replace(/^VERSION=.*$/m, `VERSION=${next}`));
 edit("plugin/commands/init.md", (t) => t.replace(/ghcr\.io\/techeretic\/sandy:[^\s`]+/g, `ghcr.io/techeretic/sandy:${next}`));
+execFileSync("node", [path.join(root, "scripts/install-links.mjs")], { cwd: root, stdio: "inherit" });
 for (const file of ["src/plugin/mcp-server.ts", "src/mcp/client.ts"]) {
   edit(file, (t) => t.replace(/name: "sandy", version: "[^"]+"/, `name: "sandy", version: "${next}"`));
 }

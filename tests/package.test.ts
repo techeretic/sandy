@@ -66,6 +66,13 @@ describe("npm package", () => {
     expect(read("plugin/sandy-docker.sh").match(/^VERSION=(.*)$/m)?.[1], "Docker launcher").toBe(pkg.version);
     const tags = [...read("plugin/commands/init.md").matchAll(/ghcr\.io\/techeretic\/sandy:([^\s`]+)/g)].map((m) => m[1]);
     expect(tags.length).toBeGreaterThan(0);
+    // README one-click installs (scripts/install-links.mjs).
+    const block = read("README.md").match(/<!-- install-links:start[\s\S]*?<!-- install-links:end -->/)?.[0] ?? "";
+    const vscode = block.match(/\(https:\/\/vscode\.dev\/redirect\?url=([^)\s]+)\)/)?.[1];
+    expect(vscode, "VS Code install link").toBeDefined();
+    const config = JSON.parse(decodeURIComponent(decodeURIComponent(vscode!).replace(/^vscode:mcp\/install\?/, "")));
+    expect(config.args, "VS Code link image").toContain(`ghcr.io/techeretic/sandy:${pkg.version}`);
+    expect(block, "Claude Desktop snippet image").toContain(`"ghcr.io/techeretic/sandy:${pkg.version}"`);
     for (const t of tags) expect(t, "/sandy:init image tag").toBe(pkg.version);
     for (const src of ["src/plugin/mcp-server.ts", "src/mcp/client.ts"]) {
       const m = readFileSync(path.join(root, src), "utf8").match(/name: "sandy", version: "([^"]+)"/);
