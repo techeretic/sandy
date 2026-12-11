@@ -608,7 +608,7 @@ async function importTool(server: McpServer, live: import("./live.js").LiveSessi
       source: r.source,
       format: r.format,
       review: r.review,
-      next: `Show the user this review: the servers, the tools each may use, any network lines and env vars. If they agree, call sandy.import with staged: "${r.hash}".`,
+      next: `Show the user this review: the servers, the exact command or URL each runs, the tools each may use, any network lines and env vars. If they agree, call sandy.import with staged: "${r.hash}".`,
     };
   }
   // Applied: load the new config now, so the next call can use the server.

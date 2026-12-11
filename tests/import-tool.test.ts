@@ -104,7 +104,7 @@ describe("sandy.import (issue #100)", () => {
 
     const staged = await call(client, "sandy.import", { source: "crm.json", tools: { crm: ["read_deals"] } });
     expect(staged.staged).toMatch(/^[0-9a-f]{64}$/);
-    expect(staged.review.servers).toEqual([{ name: "crm", transport: "stdio", allowedTools: ["read_deals"], exposedCount: 2 }]);
+    expect(staged.review.servers).toEqual([{ name: "crm", transport: "stdio", runs: "crm-server", allowedTools: ["read_deals"], exposedCount: 2 }]);
     expect(staged.next).toContain(staged.staged);
     // Staging changes nothing live.
     expect(JSON.parse(await readFile(path.join(dir, "mcp-servers.json"), "utf8")).servers.map((s: { name: string }) => s.name)).toEqual(["demo"]);
