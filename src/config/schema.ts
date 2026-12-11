@@ -194,20 +194,24 @@ const llmSchema = z
     message: "provider constraints not met (remote needs endpoint; local needs model + model_path)",
   });
 
+/** Every sandbox runtime a config may declare. */
+export const SANDBOX_RUNTIMES = [
+  "docker",
+  "firejail",
+  "wsl",
+  "gvisor",
+  "k8s-pod",
+  "systemd-nspawn",
+  "chroot",
+  "macos-sandbox-exec",
+  "windows-appcontainer",
+  "custom",
+] as const;
+export type SandboxRuntime = (typeof SANDBOX_RUNTIMES)[number];
+
 const sandboxSchema = z
   .object({
-    runtime: z.enum([
-      "docker",
-      "firejail",
-      "wsl",
-      "gvisor",
-      "k8s-pod",
-      "systemd-nspawn",
-      "chroot",
-      "macos-sandbox-exec",
-      "windows-appcontainer",
-      "custom",
-    ]),
+    runtime: z.enum(SANDBOX_RUNTIMES),
     allowed_paths: z
       .array(absolutePathSchema)
       .min(1, { message: "at least one allowed path (working root) is required" }),

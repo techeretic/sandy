@@ -22,6 +22,7 @@ import { createLocalApi } from "./standalone/api.js";
 import { ImportError, runImport, type ImportResult } from "./import.js";
 import { reportFileFormatMismatch } from "./orchestrator/report.js";
 import { InMemoryAuditLogger, JsonlAuditLogger } from "./audit/logger.js";
+import { InitError, runInit, type InitResult } from "./init.js";
 
 export const CLI_NAME = "sandy";
 /** The installed package's version (`../package.json` from both `src/` and `dist/`). */
@@ -46,7 +47,9 @@ export const EXIT = {
 } as const;
 
 interface ParsedArgs {
-  verb?: "check" | "run" | "ask" | "serve" | "import" | "mcp";
+  verb?: "init" | "check" | "run" | "ask" | "serve" | "import" | "mcp";
+  /** `init --runtime <rt>`: the sandbox runtime to declare. */
+  initRuntime?: string;
   /** `mcp --http HOST:PORT` (decision #13). */
   mcpHttp?: string;
   /** `mcp --allow-origin <origin>` (repeatable). */
@@ -145,6 +148,13 @@ function parseArgs(argv: string[]): ParsedArgs {
         i = (r.next ?? i + 1) - 1;
         break;
       }
+      case "--runtime": {
+        const r = takeValue(a, argv, i);
+        if (r.error) return { ...out, error: r.error };
+        out.initRuntime = r.value;
+        i = r.next! - 1;
+        break;
+      }
       case "--yes":
         out.importYes = true;
         break;
@@ -182,6 +192,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   }
   const verb = positional[0];
   if (
+    verb !== "init" &&
     verb !== "check" &&
     verb !== "run" &&
     verb !== "ask" &&
@@ -191,7 +202,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   ) {
     return {
       ...out,
-      error: `unknown verb: ${verb} (expected '${CLI_NAME} check', '${CLI_NAME} run', '${CLI_NAME} ask', '${CLI_NAME} serve', '${CLI_NAME} import', or '${CLI_NAME} mcp')`,
+      error: `unknown verb: ${verb} (expected '${CLI_NAME} init', '${CLI_NAME} check', '${CLI_NAME} run', '${CLI_NAME} ask', '${CLI_NAME} serve', '${CLI_NAME} import', or '${CLI_NAME} mcp')`,
     };
   }
   out.verb = verb;
@@ -226,6 +237,9 @@ function parseArgs(argv: string[]): ParsedArgs {
   }
   if (verb === "mcp" && out.mcpHttp === undefined && (out.mcpOrigins !== undefined || out.mcpTokenEnv !== undefined)) {
     return { ...out, error: "--allow-origin and --token-env need --http" };
+  }
+  if (verb !== "init" && out.initRuntime !== undefined) {
+    return { ...out, error: "--runtime is an option of `sandy init`" };
   }
   if (verb === "run" && !out.runTarget) {
     return { ...out, error: "`run` requires a request file or template name: sandy run <request.json|template>" };
@@ -268,6 +282,7 @@ function printHelp(): void {
   process.stdout.write(`${CLI_NAME} — SANDBOXable AI assistant (MCP-only, VPN-safe, audit-logged)
 
 usage:
+  ${CLI_NAME} init [options]               write a starter sandy.json + demo MCP server (never overwrites)
   ${CLI_NAME} check [options]              validate config + print capability/health report
   ${CLI_NAME} run <request.json|template> [options] run a request file or a saved template (issue #15)
   ${CLI_NAME} ask "<goal>" [options]       ask the bundled model to plan + run + narrate (standalone)
@@ -279,6 +294,9 @@ mcp options:
       --http <host:port>   serve MCP over Streamable HTTP at http://host:port/mcp (loopback only)
       --allow-origin <o>   let a browser page on origin <o> connect (exact, repeatable)
       --token-env <VAR>    require "Authorization: Bearer $VAR" on every request
+
+init options:
+      --runtime <rt>       sandbox runtime to declare (default: the detected one, else docker)
 
 import options:
       --yes              skip the one-shot fetch confirmation prompt
@@ -393,6 +411,20 @@ function formatCheckText(r: SandyCheckReport, auditFile?: string): string {
   lines.push(`  audit:       ${auditFile ?? "in-memory (use --audit <path> to persist)"}`);
   lines.push("");
   lines.push(`  RESULT: ${r.ok ? "OK" : "DEGRADED"}`);
+  return lines.join("\n");
+}
+
+function formatInitText(r: InitResult): string {
+  const how = { flag: "from --runtime", detected: "detected here", default: "default; run Sandy inside Docker" }[r.runtimeSource];
+  const lines = ["Sandy init"];
+  for (const f of r.written) lines.push(`  wrote:   ${f}`);
+  lines.push(`  runtime: ${r.runtime} (${how})`);
+  lines.push(`  root:    ${r.workingRoot} (the only folder Sandy may read or write)`);
+  lines.push("");
+  lines.push("Next, from inside the sandbox:");
+  lines.push(`  ${CLI_NAME} check                 is the boundary real, is the demo server up?`);
+  lines.push(`  ${CLI_NAME} run demo-request.json   one allowed call, one refused; writes reports/demo.md`);
+  lines.push(`  ${CLI_NAME} import <server.json> --tools <name>=<tool,...> --apply   add the MCP server you want to test`);
   return lines.join("\n");
 }
 
@@ -707,6 +739,8 @@ function translateError(err: unknown): RunError {
   if (err instanceof ConfigError) return new RunError(EXIT.config, err.message);
   if (err instanceof SandboxViolationError) return new RunError(EXIT.sandbox, err.message);
   if (err instanceof ImportError) return new RunError(err.code, err.message);
+  // init refuses to overwrite or to declare an unknown runtime: a usage error.
+  if (err instanceof InitError) return new RunError(EXIT.usage, err.message);
   return new RunError(EXIT.error, err instanceof Error ? (err.stack ?? err.message) : String(err));
 }
 
@@ -731,6 +765,16 @@ export async function runCli(argv: string[], overrides: Partial<SandyDeps> = {})
   }
 
   try {
+    if (args.verb === "init") {
+      const result = await runInit({
+        configPath: resolveConfigPath(args.configPath),
+        runtime: args.initRuntime,
+        version: VERSION,
+      });
+      if (args.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      else process.stdout.write(formatInitText(result) + "\n");
+      return EXIT.ok;
+    }
     if (args.verb === "check") {
       const report = await withSandy(args, (s) => s.check(), overrides);
       if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

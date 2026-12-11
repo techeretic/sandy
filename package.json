@@ -27,7 +27,8 @@
   "types": "dist/index.d.ts",
   "bin": {
     "sandy": "bin/sandy.js",
-    "sandy-mcp": "bin/sandy-mcp.js"
+    "sandy-mcp": "bin/sandy-mcp.js",
+    "sandy-demo-server": "bin/sandy-demo-server.js"
   },
   "files": [
     "dist",

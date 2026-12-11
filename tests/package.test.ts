@@ -24,7 +24,7 @@ describe("npm package", () => {
   });
 
   it("ships executable commands with a node shebang", () => {
-    expect(Object.keys(pkg.bin).sort()).toEqual(["sandy", "sandy-mcp"]);
+    expect(Object.keys(pkg.bin).sort()).toEqual(["sandy", "sandy-demo-server", "sandy-mcp"]);
     for (const file of Object.values<string>(pkg.bin)) {
       const abs = path.join(root, file);
       expect(readFileSync(abs, "utf8").startsWith("#!/usr/bin/env node\n"), file).toBe(true);
