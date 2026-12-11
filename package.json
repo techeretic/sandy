@@ -4,14 +4,21 @@
   "version": "0.4.0",
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Sandy — SANDBOXable AI assistant. MCP-only, VPN-safe, audit-logged.",
+  "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log.",
   "keywords": [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
     "sandbox",
-    "ai-assistant",
+    "mcp-sandbox",
+    "mcp-testing",
+    "security",
     "audit-log",
-    "vpn"
+    "claude-code",
+    "claude-code-plugin",
+    "docker",
+    "firejail",
+    "ai-assistant"
   ],
   "repository": {
     "type": "git",
