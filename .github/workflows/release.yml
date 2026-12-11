@@ -1,0 +1,124 @@
+name: Release
+
+# Publishes a version tag everywhere Sandy is installed from (decision #14):
+#   npm   @pshetye/sandy           npm trusted publishing (OIDC): no token, no OTP,
+#                                  provenance attached automatically
+#   GHCR  ghcr.io/techeretic/sandy multi-arch, SBOM + provenance, cosign-signed
+#
+# npm's trusted publisher for @pshetye/sandy names THIS file (release.yml):
+# renaming it breaks npm publishing until the setting on npmjs.com is updated.
+#
+# A prerelease tag (v0.4.2-rc.0) publishes to npm under the `next` dist-tag and
+# pushes only its exact image tag, never `latest`.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing version tag to (re)publish, e.g. v0.4.1. Steps already done are skipped."
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Version from tag, must match package.json
+        id: v
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          pkg="$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$pkg" ]; then echo "tag $tag != package.json $pkg" >&2; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+  npm:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # npm trusted publishing + provenance
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm 11.5.1+ (required for trusted publishing)
+        run: npm install -g npm@^11.5.1 && npm --version
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Already on npm?
+        id: published
+        run: |
+          if npm view "@pshetye/sandy@${VERSION}" version >/dev/null 2>&1; then
+            echo "@pshetye/sandy@${VERSION} is already published; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish (OIDC, provenance)
+        if: steps.published.outputs.skip != 'true'
+        run: npm publish --tag "${{ needs.version.outputs.prerelease == 'true' && 'next' || 'latest' }}"
+
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # keyless cosign signing
+      attestations: write
+    env:
+      IMAGE: ghcr.io/techeretic/sandy
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: tags
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${VERSION}"
+            if [ "${{ needs.version.outputs.prerelease }}" != "true" ]; then echo "${IMAGE}:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.VERSION }}
+          tags: ${{ steps.tags.outputs.tags }}
+          provenance: mode=max
+          sbom: true
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign
+        run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
+      - name: Smoke test the published image
+        run: docker run --rm "${IMAGE}:${VERSION}" sandy --version
