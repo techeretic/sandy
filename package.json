@@ -1,7 +1,7 @@
 {
   "name": "@pshetye/sandy",
   "mcpName": "io.github.techeretic/sandy",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "type": "module",
   "license": "Apache-2.0",
   "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log.",

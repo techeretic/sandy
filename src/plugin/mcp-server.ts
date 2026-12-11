@@ -38,7 +38,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.4.3" };
+const SERVER_INFO = { name: "sandy", version: "0.4.4" };
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
 // block, and any error is surfaced in-band (an LLM reads the tool result, so
@@ -364,8 +364,33 @@ export async function startSandyMcpServer(
   transport: Transport = new StdioServerTransport(),
   options: import("./state.js").SandyPluginOptions = {},
 ): Promise<McpServer> {
-  // No config yet: start in setup mode rather than exit (issue #96).
-  if (!(await exists(configPath))) return startSandySetupServer(configPath, transport, options);
+  const server = (await exists(configPath))
+    ? await startConfiguredServer(configPath, transport, options)
+    : // No config yet: start in setup mode rather than exit (issue #96).
+      await startSandySetupServer(configPath, transport, options);
+  if (transport instanceof StdioServerTransport) exitWhenStdinEnds(server);
+  return server;
+}
+
+/**
+ * The SDK's stdio transport doesn't react to stdin ending, and connected MCP
+ * server children keep Node alive, so a client that closes stdin would leave
+ * Sandy (and its container) running (issue #104). Close the server, which
+ * closes the session and every MCP child, then exit.
+ */
+function exitWhenStdinEnds(server: McpServer): void {
+  process.stdin.once("end", () => {
+    void server.close().finally(() => {
+      setTimeout(() => process.exit(0), 2000).unref();
+    });
+  });
+}
+
+async function startConfiguredServer(
+  configPath: string,
+  transport: Transport,
+  options: import("./state.js").SandyPluginOptions,
+): Promise<McpServer> {
   // Follow the config on disk: a change is picked up before the next call (issue #98).
   const { LiveSession } = await import("./live.js");
   const live = await LiveSession.open(configPath, options);
