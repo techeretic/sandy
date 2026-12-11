@@ -1,7 +1,7 @@
 {
   "name": "@pshetye/sandy",
   "mcpName": "io.github.techeretic/sandy",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "type": "module",
   "license": "Apache-2.0",
   "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log.",
@@ -73,9 +73,9 @@
     "conformance:sandbox:standalone": "npm run build && SANDY_MODE=standalone bash conformance/sandbox-matrix.sh"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ajv": "8.20.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
