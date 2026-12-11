@@ -10,6 +10,7 @@ import {
   parseRunBody,
   TemplateError,
 } from "../orchestrator/templates.js";
+import { reportFileFormatMismatch } from "../orchestrator/report.js";
 import type { LoopResult } from "./loop.js";
 import { captureTranscript } from "../audit/transcript.js";
 
@@ -286,6 +287,12 @@ export class LocalApi {
           this.sandy.loaded.templates,
           legalToolCatalog(this.sandy.loaded.manifest),
         );
+        // A report filename the configured format can't use would fail only
+        // after every MCP call ran: refuse it before queuing, with the same
+        // check `sandy run` and the plugin's sandy.report use (issue #64).
+        const file = request.report?.file;
+        const mismatch = file === undefined ? null : reportFileFormatMismatch(this.sandy.loaded.reportFormat, file);
+        if (mismatch !== null) throw new TemplateError(mismatch);
         return template !== undefined ? { kind: "run", request, template } : { kind: "run", request };
       } catch (err) {
         throw new ApiError(400, err instanceof Error ? err.message : String(err));

@@ -43,6 +43,7 @@ async function writeConfig(
   dir: string,
   allowedPaths: string[],
   templates?: Record<string, unknown>,
+  preferences?: Record<string, unknown>,
 ): Promise<string> {
   const crm = {
     name: "crm",
@@ -73,6 +74,7 @@ async function writeConfig(
       ignore_patterns: [],
     },
     ...(templates ? { templates: { path: "./templates.json" } } : {}),
+    ...(preferences ? { preferences } : {}),
   };
   await writeFile(path.join(dir, "mcp-servers.json"), JSON.stringify(manifest, null, 2));
   if (templates) {
@@ -140,10 +142,10 @@ class ScriptedEngine implements LlmEngine {
 }
 
 async function makeApi(
-  opts: { engine?: LlmEngine; api?: LocalApiOptions; templates?: Record<string, unknown> } = {},
-): Promise<{ api: LocalApi; sandy: Sandy; ws: string; base: string; engine: ScriptedEngine }> {
+  opts: { engine?: LlmEngine; api?: LocalApiOptions; templates?: Record<string, unknown>; preferences?: Record<string, unknown> } = {},
+): Promise<{ api: LocalApi; sandy: Sandy; ws: string; base: string; engine: ScriptedEngine; crm: TestServer }> {
   const ws = await tmpWorkspace();
-  const cfg = await writeConfig(ws, [ws], opts.templates);
+  const cfg = await writeConfig(ws, [ws], opts.templates, opts.preferences);
   const crm = await makeInMemoryServer("crm", [{ name: "read_deals" }]);
   inMemServers.push(crm);
   const engine = (opts.engine ?? new ScriptedEngine(new InMemoryAuditLogger())) as ScriptedEngine;
@@ -157,7 +159,7 @@ async function makeApi(
   const api = createLocalApi(sandy, opts.api);
   apis.push(api);
   await api.start();
-  return { api, sandy, ws, base: `http://${api.boundHost}:${api.boundPort}`, engine };
+  return { api, sandy, ws, base: `http://${api.boundHost}:${api.boundPort}`, engine, crm };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -327,6 +329,25 @@ describe("LocalApi (Phase 2, design §5)", () => {
     expect((await fetch(`${base}/jobs/${ids[0]}`)).status).toBe(404);
     expect((await fetch(`${base}/jobs/${ids[1]}`)).status).toBe(200);
     expect((await fetch(`${base}/jobs/${ids[2]}`)).status).toBe(200);
+  });
+
+  it("POST /run refuses a report filename the configured format can't use, before gathering (issue #64)", async () => {
+    const badRequest = { ...LEGAL_RUN, report: { title: "Deals", file: "bad.md" } };
+    const { api, base, crm } = await makeApi({
+      preferences: { default_report_format: "xlsx" },
+      templates: { "bad-template": { goal: "deals", gather: LEGAL_RUN.gather, report: { file: "bad.md" } } },
+    });
+    for (const body of [badRequest, { template: "bad-template" }]) {
+      const res = await postRun(base, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.body.error).toMatch(/does not match the configured report format "xlsx"/);
+    }
+    // Refused at the door: no job queued, no MCP call made.
+    expect(api.jobStore.size).toBe(0);
+    expect(crm.calls.get("read_deals") ?? 0).toBe(0);
+    // A filename the format can use is still accepted.
+    const ok = await postRun(base, { ...LEGAL_RUN, report: { title: "Deals", file: "deals.xlsx" } });
+    expect(ok.status).toBe(202);
   });
 
   it("POST /run over the pending cap → 429", async () => {
