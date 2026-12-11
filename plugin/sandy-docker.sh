@@ -11,7 +11,7 @@
 #                   container, e.g. the tokens your mcp-servers.json references
 set -eu
 
-VERSION=0.4.1
+VERSION=0.4.2
 IMAGE="${SANDY_IMAGE:-ghcr.io/techeretic/sandy:${VERSION}}"
 DIR="${CLAUDE_PROJECT_DIR:-$(pwd -P)}"
 CONFIG="${SANDY_CONFIG:-sandy.json}"
@@ -23,12 +23,13 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "sandy: Docker is required. The Sandy plugin runs Sandy inside a container, which is its sandbox. Install Docker, or see ${GUIDE} for other ways to run it." >&2
   exit 1
 fi
-
-if [ ! -f "$CONFIG" ]; then
-  echo "sandy: no ${CONFIG} in ${DIR}. Run /sandy:init in Claude Code, or:" >&2
-  echo "  docker run --rm --user \"\$(id -u):\$(id -g)\" -v \"${DIR}:${DIR}\" -w \"${DIR}\" ${IMAGE} sandy init" >&2
-  exit 3
+if ! docker info >/dev/null 2>&1; then
+  echo "sandy: Docker is installed but not running (or this user can't reach it). Start Docker, then reconnect the sandy server with /mcp." >&2
+  exit 1
 fi
+
+# No sandy.json yet is fine: Sandy starts in setup mode and offers
+# sandy.init, then turns on its full tool set in the same session (issue #96).
 
 set -- run -i --rm --init \
   --user "$(id -u):$(id -g)" \

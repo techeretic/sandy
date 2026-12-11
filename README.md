@@ -213,7 +213,7 @@ The [security model](guide/security.md) has the full threat model, including the
 
 ## Status
 
-**v0.4.1** is the latest release ([notes](https://github.com/techeretic/sandy/releases/tag/v0.4.1)). It made Sandy installable from a Claude Code marketplace, running in Docker, added `sandy init` with a demo MCP server, and described Sandy for the MCP Registry. Both modes are built, all 433 tests pass, and the zero-egress guarantee is proven in-process and at the network level in Docker. Older releases are in the [changelog](CHANGELOG.md).
+**v0.4.2** is the latest release ([notes](https://github.com/techeretic/sandy/releases/tag/v0.4.2)). It made the first run smooth: a fresh plugin install connects straight away and `/sandy:init` turns Sandy's tools on in place. v0.4.1 made Sandy installable from a Claude Code marketplace, running in Docker. Both modes are built, all 438 tests pass, and the zero-egress guarantee is proven in-process and at the network level in Docker. Older releases are in the [changelog](CHANGELOG.md).
 
 Running the conformance suite yourself:
 

@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Sandy: run and test MCP servers inside a real sandbox.",
-    "version": "0.4.1"
+    "version": "0.4.2"
   },
   "plugins": [
     {
       "name": "sandy",
       "source": "./plugin",
       "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log. Needs Docker.",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "author": {
         "name": "techeretic"
       },
