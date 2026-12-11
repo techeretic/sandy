@@ -9,11 +9,28 @@
   "homepage": "https://github.com/techeretic/sandy#readme",
   "repository": "https://github.com/techeretic/sandy",
   "license": "Apache-2.0",
-  "keywords": ["mcp", "mcp-server", "sandbox", "mcp-testing", "security", "audit-log", "docker"],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "sandbox",
+    "mcp-testing",
+    "security",
+    "audit-log",
+    "docker"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "ghcr.io",
+      "pkg-containers.githubusercontent.com"
+    ]
+  },
   "mcpServers": {
     "sandy": {
       "command": "sh",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/sandy-docker.sh"]
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/sandy-docker.sh"
+      ]
     }
   }
 }
