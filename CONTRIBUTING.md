@@ -102,6 +102,12 @@ Security-relevant changes are reviewed against the fail-closed invariants above;
 changes that would loosen a gate (an allowlist, a confirmation, a boundary
 check) need an explicit justification in the PR description.
 
+## Updating dependencies
+
+CI fails on any high or critical advisory in production dependencies (`npm audit --omit=dev --audit-level=high`). Check the test tooling too with a plain `npm audit`.
+
+npm 10.9 can crash while updating this tree, with `Cannot read properties of null (reading 'edgesOut')`, in `npm audit fix`, `npm update` and `npm install`. npm 11 doesn't, and its lockfile still works with npm 10's `npm ci`. Run the same command through it, for example `npx -y npm@11 install -D vitest@^4.1.12` or `npx -y npm@11 audit fix`. Then check that only the packages you meant to change moved in `package-lock.json`.
+
 ## Releasing
 
 A release is published to npm, GHCR, the Claude Code marketplace in this repo and the MCP Registry, and they all pin the same version (decision #14).
