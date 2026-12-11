@@ -38,7 +38,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.4.2" };
+const SERVER_INFO = { name: "sandy", version: "0.4.3" };
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
 // block, and any error is surfaced in-band (an LLM reads the tool result, so
@@ -65,8 +65,50 @@ export function createSandyMcpServer(options: SandyMcpServerOptions): McpServer 
   return server;
 }
 
-/** Register the full `sandy.*` tool set on a server (also used when setup mode finishes). */
-export function registerSandyTools(server: McpServer, api: import("./api.js").SandyPluginAPI): void {
+type SandyApi = import("./api.js").SandyPluginAPI;
+type LiveSession = import("./live.js").LiveSession;
+
+/**
+ * Register the full `sandy.*` tool set on a server (also used when setup mode
+ * finishes). Given a {@link LiveSession}, every call first picks up config
+ * changes on disk (issue #98), a result notes a reload under `configReload`,
+ * and `sandy.reload` is registered too. Given a fixed API, the config is the
+ * one it was built with.
+ */
+export function registerSandyTools(server: McpServer, source: SandyApi | LiveSession): void {
+  const live = "use" in source ? source : undefined;
+  const call =
+    (handler: (args: Record<string, unknown>) => (api: SandyApi) => Promise<unknown> | unknown) =>
+    async (args: Record<string, unknown>): Promise<ToolContent> => {
+      try {
+        if (!live) return text(await handler(args)(source as SandyApi));
+        const { SandyPluginAPI } = await import("./api.js");
+        const { value, notice } = await live.use((session) => handler(args)(new SandyPluginAPI(session)));
+        if (!notice) return text(value);
+        return text(value !== null && typeof value === "object" && !Array.isArray(value) ? { ...value, configReload: notice } : { result: value, configReload: notice });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return text({ error: message, isError: true });
+      }
+    };
+
+  if (live) {
+    server.registerTool(
+      "sandy.reload",
+      {
+        description:
+          "Pick up changes to sandy.json or its MCP server manifest now, e.g. after `sandy import --apply` added a server. " +
+          "Every other sandy.* call also does this first, so this is only needed to check. A config that can't start is refused and the previous one keeps serving.",
+        inputSchema: {},
+      },
+      wrap(async () => {
+        const notice = await live.refresh();
+        const servers = live.session.sandy.loaded.manifest.servers.map((s) => s.name);
+        return { outcome: notice?.outcome ?? "unchanged", servers, ...(notice?.error ? { error: notice.error, isError: true } : {}) };
+      }),
+    );
+  }
+
   server.registerTool(
     "sandy.gather",
     {
@@ -74,7 +116,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Gather data from declared internal services via MCP servers. Returns provenance-tracked claims and explicit gaps (never fabricated).",
       inputSchema: gatherToolInput.shape,
     },
-    wrap((args) => api.gather(args)),
+    call((args) => (api) => api.gather(args)),
   );
 
   server.registerTool(
@@ -84,7 +126,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Gather data and produce a provenance-tracked Markdown report written inside the sandbox. Returns the report path, content, claims, and gaps.",
       inputSchema: reportToolInput.shape,
     },
-    wrap((args) => api.report(args)),
+    call((args) => (api) => api.report(args)),
   );
 
   server.registerTool(
@@ -94,7 +136,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Report Sandy's health: sandbox runtime + capability (reduced-mode) report and MCP server connectivity.",
       inputSchema: statusToolInput.shape,
     },
-    wrap((args) => api.status(args)),
+    call((args) => (api) => api.status(args)),
   );
 
   server.registerTool(
@@ -105,7 +147,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "The host is the engine (PL-03); call this after a turn to log its model invocation. Returns the audit seq.",
       inputSchema: modelUsageShape,
     },
-    wrap((args) => api.modelUsage(args)),
+    call((args) => (api) => api.modelUsage(args)),
   );
 
   server.registerTool(
@@ -117,7 +159,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "the result's needsApproval lists the legal-but-unapproved tasks for you to put to the user.",
       inputSchema: writeToolInput.shape,
     },
-    wrap((args) => api.write(args)),
+    call((args) => (api) => api.write(args)),
   );
 
   server.registerTool(
@@ -127,7 +169,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Record a per-write approval ahead of time (the user's consent, Q6). A later sandy.write for the same task then proceeds on it. Approvals are single-use and time-bound; the result's expiresAt says how long the consent lasts.",
       inputSchema: writeApproveInput.shape,
     },
-    wrap((args) => api.writeApprove(args)),
+    call((args) => (api) => api.writeApprove(args)),
   );
 
   server.registerTool(
@@ -137,19 +179,19 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Revoke a pending write approval before it is used (the user withdraws consent). With approver given, only that approver's approval is revoked; without it, every pending approval for the task. A revoked pair can never approve a write again.",
       inputSchema: writeRevokeInput.shape,
     },
-    wrap((args) => api.writeRevoke(args)),
+    call((args) => (api) => api.writeRevoke(args)),
   );
 
   server.registerTool(
     "sandy.files.read",
     { description: "Read a text file inside the sandbox working root.", inputSchema: filesReadInput.shape },
-    wrap((args) => api.filesRead(args)),
+    call((args) => (api) => api.filesRead(args)),
   );
 
   server.registerTool(
     "sandy.files.list",
     { description: "List entries under a directory inside the sandbox.", inputSchema: filesListInput.shape },
-    wrap((args) => api.filesList(args)),
+    call((args) => (api) => api.filesList(args)),
   );
 
   server.registerTool(
@@ -159,7 +201,7 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
         "Create or overwrite a file inside the sandbox. Confirmation-gated ops return needsConfirmation.",
       inputSchema: filesWriteInput.shape,
     },
-    wrap((args) => api.filesWrite(args)),
+    call((args) => (api) => api.filesWrite(args)),
   );
 
   server.registerTool(
@@ -168,19 +210,19 @@ export function registerSandyTools(server: McpServer, api: import("./api.js").Sa
       description: "Delete a file or directory inside the sandbox. Confirmation-gated.",
       inputSchema: filesDeleteInput.shape,
     },
-    wrap((args) => api.filesDelete(args)),
+    call((args) => (api) => api.filesDelete(args)),
   );
 
   server.registerTool(
     "sandy.files.mkdir",
     { description: "Create a directory inside the sandbox. Confirmation-gated by policy.", inputSchema: filesMkdirInput.shape },
-    wrap((args) => api.filesMkdir(args)),
+    call((args) => (api) => api.filesMkdir(args)),
   );
 
   server.registerTool(
     "sandy.files.rename",
     { description: "Rename/move a file or directory inside the sandbox. Confirmation-gated.", inputSchema: filesRenameInput.shape },
-    wrap((args) => api.filesRename(args)),
+    call((args) => (api) => api.filesRename(args)),
   );
 }
 
@@ -217,8 +259,7 @@ export async function startSandySetupServer(
   const { detectRuntime } = await import("../sandbox/detect.js");
   const { SANDBOX_RUNTIMES } = await import("../config/schema.js");
   const { runInit } = await import("../init.js");
-  const { SessionCache } = await import("./state.js");
-  const { SandyPluginAPI } = await import("./api.js");
+  const { LiveSession } = await import("./live.js");
 
   const detection = (options.detection ?? detectRuntime)();
   if (detection.runtime === "none") {
@@ -229,7 +270,7 @@ export async function startSandySetupServer(
   }
 
   const server = new McpServer(SERVER_INFO, { instructions: SETUP_INSTRUCTIONS });
-  const cache = new SessionCache(options);
+  let live: LiveSession | undefined;
   const setupTools: RegisteredTool[] = [];
 
   setupTools.push(
@@ -273,9 +314,8 @@ export async function startSandySetupServer(
           });
           written = result.written;
         }
-        let session: import("./state.js").PluginSession;
         try {
-          session = await cache.get(configPath);
+          live = await LiveSession.open(configPath, options);
         } catch (err) {
           return {
             configured: false,
@@ -290,7 +330,7 @@ export async function startSandySetupServer(
         server.sendToolListChanged = () => {};
         try {
           for (const tool of setupTools.splice(0)) tool.remove();
-          registerSandyTools(server, new SandyPluginAPI(session));
+          registerSandyTools(server, live);
         } finally {
           server.sendToolListChanged = notify;
         }
@@ -309,7 +349,7 @@ export async function startSandySetupServer(
   );
 
   server.server.onclose = () => {
-    void cache.closeAll();
+    void live?.close();
   };
   await server.connect(transport);
   return server;
@@ -326,12 +366,14 @@ export async function startSandyMcpServer(
 ): Promise<McpServer> {
   // No config yet: start in setup mode rather than exit (issue #96).
   if (!(await exists(configPath))) return startSandySetupServer(configPath, transport, options);
-  const { SessionCache } = await import("./state.js");
-  const { SandyPluginAPI } = await import("./api.js");
-  const cache = new SessionCache(options);
-  const session = await cache.get(configPath);
-  const api = new SandyPluginAPI(session);
-  const server = createSandyMcpServer({ api });
+  // Follow the config on disk: a change is picked up before the next call (issue #98).
+  const { LiveSession } = await import("./live.js");
+  const live = await LiveSession.open(configPath, options);
+  const server = new McpServer(SERVER_INFO);
+  registerSandyTools(server, live);
+  server.server.onclose = () => {
+    void live.close();
+  };
   await server.connect(transport);
   return server;
 }

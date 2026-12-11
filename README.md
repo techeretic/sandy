@@ -134,7 +134,7 @@ The [quickstart](guide/quickstart.md) walks through a first config, and [configu
 
 | Mode | Who does the thinking | How you start it |
 |------|------------------------|------------------|
-| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as thirteen `sandy.*` tools. | `/plugin install sandy --marketplace techeretic/sandy`, which runs `sandy-mcp` in Docker; or `./plugin/install.sh` where the host is already sandboxed. [Plugin guide](guide/plugin.md) |
+| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as `sandy.*` tools, and picks up config changes without a reconnect. | `/plugin install sandy --marketplace techeretic/sandy`, which runs `sandy-mcp` in Docker; or `./plugin/install.sh` where the host is already sandboxed. [Plugin guide](guide/plugin.md) |
 | **Standalone** | A small local model (Qwen3-4B) that runs inside the sandbox on loopback, for air-gapped use. | `bash scripts/provision-model.sh`, then `sandy ask "..."` or `sandy serve`. [Standalone guide](guide/standalone.md) |
 | **Over HTTP** | Any MCP client that can't spawn a process, such as a browser page. | `sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin <origin>`. [Details](guide/plugin.md#over-http-browser-and-remote-process-clients) |
 
@@ -213,7 +213,7 @@ The [security model](guide/security.md) has the full threat model, including the
 
 ## Status
 
-**v0.4.2** is the latest release ([notes](https://github.com/techeretic/sandy/releases/tag/v0.4.2)). It made the first run smooth: a fresh plugin install connects straight away and `/sandy:init` turns Sandy's tools on in place. v0.4.1 made Sandy installable from a Claude Code marketplace, running in Docker. Both modes are built, all 438 tests pass, and the zero-egress guarantee is proven in-process and at the network level in Docker. Older releases are in the [changelog](CHANGELOG.md).
+**v0.4.3** is the latest release ([notes](https://github.com/techeretic/sandy/releases/tag/v0.4.3)). Config changes, such as a server added with `sandy import --apply`, now apply in the running plugin with no reconnect; v0.4.2 made the first run connect straight away. Both modes are built, all 442 tests pass, and the zero-egress guarantee is proven in-process and at the network level in Docker. Older releases are in the [changelog](CHANGELOG.md).
 
 Running the conformance suite yourself:
 

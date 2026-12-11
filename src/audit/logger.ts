@@ -39,7 +39,11 @@ export type AuditEventType =
   | "import_staged"
   // `sandy mcp --http` (decision #13): every HTTP request to the MCP server —
   // method, path, origin, JSON-RPC method names, status. Never params.
-  | "mcp_ingress";
+  | "mcp_ingress"
+  // Plugin mode (issue #98): the config changed on disk and the session was
+  // composed again from it (or the new config was refused and the previous
+  // one kept). Records the file hashes, never their contents.
+  | "config_reload";
 
 export interface AuditEvent {
   /**
