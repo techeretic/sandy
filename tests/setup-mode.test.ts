@@ -96,6 +96,28 @@ describe("setup mode (no sandy.json)", () => {
     expect(gathered.gaps.map((g: { tool: string }) => g.tool)).toEqual(["export_all"]);
   });
 
+  it("gives every tool, before and after setup, a title and annotations (directory policy, #86)", async () => {
+    const { client } = await start(demoFleet());
+    const check = async () => {
+      const { tools } = await client.listTools();
+      for (const t of tools) {
+        expect(t.title, `${t.name} title`).toBeTruthy();
+        expect(t.annotations?.readOnlyHint, `${t.name} readOnlyHint`).toBeTypeOf("boolean");
+        expect(t.annotations?.openWorldHint, `${t.name} openWorldHint`).toBeTypeOf("boolean");
+        if (!t.annotations?.readOnlyHint) expect(t.annotations?.destructiveHint, `${t.name} destructiveHint`).toBeTypeOf("boolean");
+      }
+      return tools;
+    };
+    expect(await check()).toHaveLength(2);
+    await client.callTool({ name: "sandy.init", arguments: {} });
+    const full = await check();
+    expect(full).toHaveLength(14);
+    const byName = Object.fromEntries(full.map((t) => [t.name, t.annotations]));
+    expect(byName["sandy.files.read"]?.readOnlyHint).toBe(true);
+    expect(byName["sandy.files.delete"]?.destructiveHint).toBe(true);
+    expect(byName["sandy.write"]?.destructiveHint).toBe(true);
+  });
+
   it("loads a config that appeared meanwhile instead of writing one", async () => {
     const { config, client } = await start(demoFleet());
     await runInit({ configPath: config, version: "1.0.0", detect: docker });

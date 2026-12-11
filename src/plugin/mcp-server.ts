@@ -3,6 +3,7 @@ import { z } from "zod";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   filesDeleteInput,
   filesListInput,
@@ -38,7 +39,37 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.4.4" };
+const SERVER_INFO = { name: "sandy", version: "0.4.5" };
+
+/**
+ * Titles and MCP tool annotations, as Anthropic's directory policy asks
+ * (issue #86). Hints, not guarantees: Sandy enforces its rules itself.
+ * Only the tools that reach the declared MCP servers are open-world.
+ */
+const TOOL_META: Record<string, { title: string; annotations: ToolAnnotations }> = {
+  "sandy.gather": { title: "Gather from MCP servers", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  "sandy.report": { title: "Gather and write a report", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  "sandy.status": { title: "Sandy status", annotations: { readOnlyHint: true, openWorldHint: false } },
+  "sandy.reload": { title: "Reload Sandy's config", annotations: { readOnlyHint: true, openWorldHint: false } },
+  "sandy.init": { title: "Set Sandy up in this folder", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  "sandy.model.usage": { title: "Log model usage", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+  "sandy.write": { title: "Approved write-back", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
+  "sandy.write.approve": { title: "Approve a write", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
+  "sandy.write.revoke": { title: "Revoke a write approval", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  "sandy.files.read": { title: "Read a sandbox file", annotations: { readOnlyHint: true, openWorldHint: false } },
+  "sandy.files.list": { title: "List sandbox files", annotations: { readOnlyHint: true, openWorldHint: false } },
+  "sandy.files.write": { title: "Write a sandbox file", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
+  "sandy.files.delete": { title: "Delete a sandbox file", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
+  "sandy.files.mkdir": { title: "Make a sandbox folder", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  "sandy.files.rename": { title: "Rename a sandbox file", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
+};
+
+/** A tool's title and annotations, for its registerTool config. */
+export function toolMeta(name: string): { title: string; annotations: ToolAnnotations } {
+  const m = TOOL_META[name];
+  if (!m) throw new Error(`no title/annotations for tool ${name}`);
+  return { title: m.title, annotations: { title: m.title, ...m.annotations } };
+}
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
 // block, and any error is surfaced in-band (an LLM reads the tool result, so
@@ -95,7 +126,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
   if (live) {
     server.registerTool(
       "sandy.reload",
-      {
+      { ...toolMeta("sandy.reload"),
         description:
           "Pick up changes to sandy.json or its MCP server manifest now, e.g. after `sandy import --apply` added a server. " +
           "Every other sandy.* call also does this first, so this is only needed to check. A config that can't start is refused and the previous one keeps serving.",
@@ -111,7 +142,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.gather",
-    {
+    { ...toolMeta("sandy.gather"),
       description:
         "Gather data from declared internal services via MCP servers. Returns provenance-tracked claims and explicit gaps (never fabricated).",
       inputSchema: gatherToolInput.shape,
@@ -121,7 +152,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.report",
-    {
+    { ...toolMeta("sandy.report"),
       description:
         "Gather data and produce a provenance-tracked Markdown report written inside the sandbox. Returns the report path, content, claims, and gaps.",
       inputSchema: reportToolInput.shape,
@@ -131,7 +162,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.status",
-    {
+    { ...toolMeta("sandy.status"),
       description:
         "Report Sandy's health: sandbox runtime + capability (reduced-mode) report and MCP server connectivity.",
       inputSchema: statusToolInput.shape,
@@ -141,7 +172,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.model.usage",
-    {
+    { ...toolMeta("sandy.model.usage"),
       description:
         "Report this host LLM's own model usage (token counts) so it is recorded in Sandy's audit log (AU-01). " +
         "The host is the engine (PL-03); call this after a turn to log its model invocation. Returns the audit seq.",
@@ -152,7 +183,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.write",
-    {
+    { ...toolMeta("sandy.write"),
       description:
         "Write back to an internal system via an MCP tool. Approval-gated (Q6): each task must be on the admin write allowlist AND carry an explicit per-write approval " +
         "(ask the user first; approvals are single-use, time-bound, and audited). Tasks without a valid approval are refused, never auto-approved — " +
@@ -164,7 +195,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.write.approve",
-    {
+    { ...toolMeta("sandy.write.approve"),
       description:
         "Record a per-write approval ahead of time (the user's consent, Q6). A later sandy.write for the same task then proceeds on it. Approvals are single-use and time-bound; the result's expiresAt says how long the consent lasts.",
       inputSchema: writeApproveInput.shape,
@@ -174,7 +205,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.write.revoke",
-    {
+    { ...toolMeta("sandy.write.revoke"),
       description:
         "Revoke a pending write approval before it is used (the user withdraws consent). With approver given, only that approver's approval is revoked; without it, every pending approval for the task. A revoked pair can never approve a write again.",
       inputSchema: writeRevokeInput.shape,
@@ -184,19 +215,19 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.files.read",
-    { description: "Read a text file inside the sandbox working root.", inputSchema: filesReadInput.shape },
+    { ...toolMeta("sandy.files.read"), description: "Read a text file inside the sandbox working root.", inputSchema: filesReadInput.shape },
     call((args) => (api) => api.filesRead(args)),
   );
 
   server.registerTool(
     "sandy.files.list",
-    { description: "List entries under a directory inside the sandbox.", inputSchema: filesListInput.shape },
+    { ...toolMeta("sandy.files.list"), description: "List entries under a directory inside the sandbox.", inputSchema: filesListInput.shape },
     call((args) => (api) => api.filesList(args)),
   );
 
   server.registerTool(
     "sandy.files.write",
-    {
+    { ...toolMeta("sandy.files.write"),
       description:
         "Create or overwrite a file inside the sandbox. Confirmation-gated ops return needsConfirmation.",
       inputSchema: filesWriteInput.shape,
@@ -206,7 +237,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.files.delete",
-    {
+    { ...toolMeta("sandy.files.delete"),
       description: "Delete a file or directory inside the sandbox. Confirmation-gated.",
       inputSchema: filesDeleteInput.shape,
     },
@@ -215,13 +246,13 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
 
   server.registerTool(
     "sandy.files.mkdir",
-    { description: "Create a directory inside the sandbox. Confirmation-gated by policy.", inputSchema: filesMkdirInput.shape },
+    { ...toolMeta("sandy.files.mkdir"), description: "Create a directory inside the sandbox. Confirmation-gated by policy.", inputSchema: filesMkdirInput.shape },
     call((args) => (api) => api.filesMkdir(args)),
   );
 
   server.registerTool(
     "sandy.files.rename",
-    { description: "Rename/move a file or directory inside the sandbox. Confirmation-gated.", inputSchema: filesRenameInput.shape },
+    { ...toolMeta("sandy.files.rename"), description: "Rename/move a file or directory inside the sandbox. Confirmation-gated.", inputSchema: filesRenameInput.shape },
     call((args) => (api) => api.filesRename(args)),
   );
 }
@@ -276,7 +307,7 @@ export async function startSandySetupServer(
   setupTools.push(
     server.registerTool(
       "sandy.status",
-      {
+      { ...toolMeta("sandy.status"),
         description: "Report Sandy's state. Before setup: not configured yet; call sandy.init.",
         inputSchema: {},
       },
@@ -292,7 +323,7 @@ export async function startSandySetupServer(
   setupTools.push(
     server.registerTool(
       "sandy.init",
-      {
+      { ...toolMeta("sandy.init"),
         description:
           "Set Sandy up in this folder: write a starter sandy.json (with a demo MCP server and demo-request.json; never overwrites), " +
           "then turn on Sandy's full tool set in this session. If a sandy.json already exists, it is loaded instead.",

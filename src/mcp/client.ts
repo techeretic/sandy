@@ -23,7 +23,7 @@ import { resolveRetryPolicy, withRetry } from "./retry.js";
 import { tapTransport, type McpMessageHook } from "./tap.js";
 
 /** Sandy's client identity on the wire. */
-export const CLIENT_INFO = { name: "sandy", version: "0.4.4" } as const;
+export const CLIENT_INFO = { name: "sandy", version: "0.4.5" } as const;
 
 /** What the client needs to know about the server it talks to. */
 export interface McpClientTarget {
