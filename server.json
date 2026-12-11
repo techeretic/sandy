@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/techeretic/sandy#readme",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/techeretic/sandy:0.4.3",
+      "identifier": "ghcr.io/techeretic/sandy:0.4.4",
       "transport": {
         "type": "stdio"
       },
@@ -50,7 +50,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@pshetye/sandy",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "transport": {
         "type": "stdio"
       },
