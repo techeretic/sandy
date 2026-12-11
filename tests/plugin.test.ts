@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile, readFile as fsRead } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readFile as fsRead } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -161,6 +161,49 @@ describe("SandyPluginAPI: gather/report (PL-03)", () => {
       expect(result.reportContent).toContain("# EMEA");
       const onDisk = await fsRead(path.join(ws, "reports", "emea.md"), "utf8");
       expect(onDisk).toContain("# EMEA");
+    } finally {
+      await close();
+    }
+  });
+
+  it("sandy.report says when the report wasn't written, instead of looking like success (issue #63)", async () => {
+    const ws = await tmpWorkspace();
+    // The sandbox is ws/inside; reports go to ws/reports, outside it.
+    const inside = path.join(ws, "inside");
+    await mkdir(inside);
+    const cfg = await writeConfig(ws, [inside]);
+    const { api, close } = await makeSession(cfg);
+    try {
+      const result = await api.report({
+        goal: "EMEA deals",
+        gather: [{ id: "deals", server: "crm", tool: "read_deals", args: { region: "emea" } }],
+        report: { title: "EMEA", file: "emea.md" },
+      });
+      // What was gathered still comes back...
+      expect(result.claims).toHaveLength(1);
+      // ...but the missing report is explicit, as `sandy run`'s "NOT WRITTEN" is.
+      expect(result.reportPath).toBeUndefined();
+      expect(result.reportError).toMatch(/sandbox violation/);
+      expect(result.isError).toBe(true);
+      await expect(fsRead(path.join(ws, "reports", "emea.md"), "utf8")).rejects.toThrow();
+    } finally {
+      await close();
+    }
+  });
+
+  it("sandy.report refuses a filename the report format can't use, before any MCP call (issue #63)", async () => {
+    const ws = await tmpWorkspace();
+    const cfg = await writeConfig(ws, [ws], ["read_deals"], undefined, undefined, { default_report_format: "docx" });
+    const { api, crm, close } = await makeSession(cfg);
+    try {
+      await expect(
+        api.report({
+          goal: "EMEA deals",
+          gather: [{ id: "deals", server: "crm", tool: "read_deals", args: { region: "emea" } }],
+          report: { file: "emea.md" },
+        }),
+      ).rejects.toThrow(/does not match the configured report format "docx"/);
+      expect(crm.calls.get("read_deals") ?? 0, "nothing was gathered").toBe(0);
     } finally {
       await close();
     }

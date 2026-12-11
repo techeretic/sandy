@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reportFileFormatMismatch } from "../orchestrator/report.js";
 import {
   ConfirmationRequiredError,
   FileOpError,
@@ -100,6 +101,11 @@ export class SandyPluginAPI {
   /** `sandy.report` — gather, render, and write a confined report. */
   async report(input: unknown): Promise<ReportToolResult> {
     const body = validate("sandy.report", reportToolInput, input);
+    // A filename the configured format can't be written under would fail only
+    // after every MCP call ran: refuse it before gathering, as `sandy run` does.
+    const file = body.report.file;
+    const mismatch = file === undefined ? null : reportFileFormatMismatch(this.session.sandy.loaded.reportFormat, file);
+    if (mismatch !== null) throw new ToolInputError("sandy.report", [{ path: "report.file", message: mismatch }]);
     const result = await this.run(
       toOrchestratorRequest({ goal: body.goal, gather: body.gather, report: body.report }),
     );
@@ -110,6 +116,8 @@ export class SandyPluginAPI {
       reportPath: result.reportPath,
       reportContent: result.reportContent,
       reportArtifactB64: result.reportArtifactB64,
+      // Never a silent drop (#52, #63): a report that wasn't written says so.
+      ...(result.reportError !== undefined ? { reportError: result.reportError, isError: true as const } : {}),
     };
   }
 
@@ -246,6 +254,7 @@ export class SandyPluginAPI {
       reportPath: result.reportPath,
       reportContent: result.reportContent,
       reportArtifactB64: result.reportArtifactB64,
+      ...(result.reportError !== undefined ? { reportError: result.reportError } : {}),
     };
   }
 

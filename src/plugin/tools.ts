@@ -63,6 +63,14 @@ export interface ReportToolResult extends GatherToolResult {
    *  every format, so a binary format (docx/xlsx/pdf) carries its on-disk
    *  bytes in-band instead of a (non-UTF-8) string. */
   reportArtifactB64?: string;
+  /**
+   * Set when the report could not be written (issue #63), e.g. an output dir
+   * outside the sandbox: why. The claims and gaps are still returned, but the
+   * report is NOT on disk, as the CLI's "report: NOT WRITTEN" says.
+   */
+  reportError?: string;
+  /** True with `reportError`: the tool did not do all it was asked. */
+  isError?: true;
 }
 
 // --- sandy.write -----------------------------------------------------------

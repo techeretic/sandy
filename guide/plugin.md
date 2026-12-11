@@ -107,7 +107,7 @@ All tools are namespaced `sandy.*`. Every tool body is validated against a stric
 | Tool | Purpose |
 |------|---------|
 | `sandy.gather` | Fan out gather tasks; return provenance-tracked **claims** + explicit **gaps** + progress. No report file. |
-| `sandy.report` | Gather and produce a report written inside the sandbox. Returns the report path, content (or `reportArtifactB64` for binary formats), claims, and gaps. |
+| `sandy.report` | Gather and produce a report written inside the sandbox. Returns the report path, content (or `reportArtifactB64` for binary formats), claims, and gaps. If the report can't be written (for example, `report_output_dir` is outside `allowed_paths`), the claims and gaps still come back, with no `reportPath`, plus `reportError` (why) and `isError: true`. A `report.file` whose extension doesn't fit the configured format is refused before anything is gathered. |
 
 `gather` and `report` take a `goal` and `gather` (an array of `{ id, server, tool, args }` tasks; `report` adds an optional `{ title, file, summary }`). Only `server`/`tool` pairs in the policy's legal catalog are legal — the host can only plan what the policy already allows.
 
