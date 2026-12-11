@@ -108,13 +108,17 @@ A release is published to npm, GHCR, the Claude Code marketplace in this repo an
 
 1. `node scripts/set-version.mjs <x.y.z>` sets the version in every file that pins it. `npm test` fails if any disagree (`tests/package.test.ts`).
 2. Add the release to `CHANGELOG.md`, open a PR and merge it once CI is green.
-3. Tag the merge commit `v<x.y.z>` and push the tag. `release.yml` then publishes both packages:
-   - `@pshetye/sandy` to npm through npm trusted publishing (GitHub OIDC: no token, no one-time password, provenance attached). The trusted publisher on npmjs.com names `release.yml`, so don't rename the workflow without updating it there.
-   - `ghcr.io/techeretic/sandy:<x.y.z>`, built, signed and pushed. The marketplace plugin launches that exact tag, so wait for the workflow to finish before announcing.
-
-   A prerelease tag (`v<x.y.z>-rc.N`) publishes to npm under the `next` dist-tag and never moves the image's `latest`. To retry a failed run: `gh workflow run release.yml -f tag=v<x.y.z>` (an npm version that is already published is skipped).
-4. Create the GitHub release from the tag with the changelog entry.
-5. Smoke test from a clean folder: `/plugin install sandy --marketplace techeretic/sandy`, `/sandy:init`, then one `sandy.gather`.
+3. Tag the merge commit `v<x.y.z>` and push the tag. `release.yml` builds, signs and pushes `ghcr.io/techeretic/sandy:<x.y.z>` (a prerelease tag never moves `latest`). The marketplace plugin launches that exact tag, so wait for the workflow to finish before announcing. To retry a failed run: `gh workflow run release.yml -f tag=v<x.y.z>`.
+4. Publish to npm by hand, from the tag (maintainer):
+   ```bash
+   git checkout v<x.y.z>
+   npm publish --dry-run   # optional: lists what will be uploaded
+   npm publish             # approve in the browser link it prints, or type the code from your authenticator app
+   npm view @pshetye/sandy version
+   git checkout master
+   ```
+5. Create the GitHub release from the tag with the changelog entry.
+6. Smoke test from a clean folder: `/plugin install sandy --marketplace techeretic/sandy`, `/sandy:init`, then one `sandy.gather`.
 
 ## Security issues
 
