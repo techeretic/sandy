@@ -1,0 +1,11 @@
+# Keeps the commit-SHA pins in .github/workflows current (security review #65):
+# a monthly PR per update, with the new version in the trailing comment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

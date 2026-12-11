@@ -7,6 +7,10 @@ on:
 
 # Concurrent matrix legs and the identity job share a build; keep one at a time
 # per ref to avoid racing the Docker image build + firejail install.
+# Least privilege (security review #65): no job writes to the repo.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
@@ -16,8 +20,8 @@ jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -36,7 +40,7 @@ jobs:
     needs: core
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build -t sandy:ci .
       - run: docker run --rm sandy:ci sandy --version
       - run: docker run --rm sandy:ci sh -c 'command -v sandy-mcp'
@@ -65,8 +69,8 @@ jobs:
       SANDY_REQUIRE: "1"
       SANDY_SIG_DIR: /tmp/sandy-matrix-sigs-${{ matrix.mode }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -81,7 +85,7 @@ jobs:
         if: matrix.boundary == 'docker'
         run: bash conformance/run-docker.sh
       - name: Upload behavior signature
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sandbox-sig-${{ matrix.mode }}-${{ matrix.boundary }}
           path: /tmp/sandy-matrix-sigs-${{ matrix.mode }}/${{ matrix.boundary }}.sig
@@ -94,20 +98,20 @@ jobs:
     needs: conformance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sandbox-sig-plugin-docker
           path: sigs/plugin/docker
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sandbox-sig-plugin-firejail
           path: sigs/plugin/firejail
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sandbox-sig-standalone-docker
           path: sigs/standalone/docker
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sandbox-sig-standalone-firejail
           path: sigs/standalone/firejail

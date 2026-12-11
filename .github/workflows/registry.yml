@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 210
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name }}
 
@@ -75,7 +75,7 @@ jobs:
           echo "@pshetye/sandy@${VERSION} is not on npm after 2 hours. Publish it, then: gh workflow run registry.yml -f tag=v${VERSION}" >&2
           exit 1
 
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
         if: steps.v.outputs.skip != 'true'
 
       - name: Install mcp-publisher (pinned, signature verified)
