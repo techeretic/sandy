@@ -19,7 +19,15 @@
       "homepage": "https://github.com/techeretic/sandy#readme",
       "repository": "https://github.com/techeretic/sandy",
       "license": "Apache-2.0",
-      "keywords": ["mcp", "mcp-server", "sandbox", "mcp-testing", "security", "audit-log", "docker"],
+      "keywords": [
+        "mcp",
+        "mcp-server",
+        "sandbox",
+        "mcp-testing",
+        "security",
+        "audit-log",
+        "docker"
+      ],
       "category": "security"
     }
   ]

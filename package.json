@@ -4,7 +4,7 @@
   "version": "0.4.0",
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Sandy \u2014 SANDBOXable AI assistant. MCP-only, VPN-safe, audit-logged.",
+  "description": "Sandy — SANDBOXable AI assistant. MCP-only, VPN-safe, audit-logged.",
   "keywords": [
     "mcp",
     "model-context-protocol",

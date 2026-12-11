@@ -48,9 +48,25 @@ describe("npm package", () => {
     for (const f of files) expect(f, "nothing outside the published folders").toMatch(/^(dist|bin|plugin|scripts)\/|^(package\.json|README\.md|LICENSE)$/);
   });
 
-  it("has one version: package, plugin manifest and both runtime identities", () => {
-    const plugin = JSON.parse(readFileSync(path.join(root, "plugin/.claude-plugin/plugin.json"), "utf8"));
+  it("has one version everywhere it is pinned (scripts/set-version.mjs sets them all)", () => {
+    const read = (f: string) => readFileSync(path.join(root, f), "utf8");
+    const plugin = JSON.parse(read("plugin/.claude-plugin/plugin.json"));
     expect(plugin.version).toBe(pkg.version);
+    const lock = JSON.parse(read("package-lock.json"));
+    expect(lock.version).toBe(pkg.version);
+    const market = JSON.parse(read(".claude-plugin/marketplace.json"));
+    expect(market.metadata.version).toBe(pkg.version);
+    for (const p of market.plugins) expect(p.version, `marketplace ${p.name}`).toBe(pkg.version);
+    const server = JSON.parse(read("server.json"));
+    expect(server.version).toBe(pkg.version);
+    for (const p of server.packages) {
+      const v = p.registryType === "oci" ? p.identifier.split(":").pop() : p.version;
+      expect(v, `server.json ${p.registryType} package`).toBe(pkg.version);
+    }
+    expect(read("plugin/sandy-docker.sh").match(/^VERSION=(.*)$/m)?.[1], "Docker launcher").toBe(pkg.version);
+    const tags = [...read("plugin/commands/init.md").matchAll(/ghcr\.io\/techeretic\/sandy:([^\s`]+)/g)].map((m) => m[1]);
+    expect(tags.length).toBeGreaterThan(0);
+    for (const t of tags) expect(t, "/sandy:init image tag").toBe(pkg.version);
     for (const src of ["src/plugin/mcp-server.ts", "src/mcp/client.ts"]) {
       const m = readFileSync(path.join(root, src), "utf8").match(/name: "sandy", version: "([^"]+)"/);
       expect(m?.[1], src).toBe(pkg.version);

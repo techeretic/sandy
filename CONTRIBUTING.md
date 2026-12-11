@@ -102,6 +102,17 @@ Security-relevant changes are reviewed against the fail-closed invariants above;
 changes that would loosen a gate (an allowlist, a confirmation, a boundary
 check) need an explicit justification in the PR description.
 
+## Releasing
+
+A release is published to npm, GHCR, the Claude Code marketplace in this repo and the MCP Registry, and they all pin the same version (decision #14).
+
+1. `node scripts/set-version.mjs <x.y.z>` sets the version in every file that pins it. `npm test` fails if any disagree (`tests/package.test.ts`).
+2. Add the release to `CHANGELOG.md`, open a PR and merge it once CI is green.
+3. Tag the merge commit `v<x.y.z>` and push the tag. `release-image.yml` builds, signs and pushes `ghcr.io/techeretic/sandy:<x.y.z>`. The marketplace plugin launches that exact tag, so wait for the workflow to finish before announcing.
+4. `npm publish` (maintainer, 2FA).
+5. Create the GitHub release from the tag with the changelog entry.
+6. Smoke test from a clean folder: `/plugin install sandy --marketplace techeretic/sandy`, `/sandy:init`, then one `sandy.gather`.
+
 ## Security issues
 
 Do **not** open a public issue for a vulnerability. See
