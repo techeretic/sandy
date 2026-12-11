@@ -1,14 +1,19 @@
 {
-  "name": "Sandy",
-  "description": "SANDBOXable AI assistant. The host LLM does the reasoning; Sandy executes — gathering data from declared internal services via MCP servers and writing provenance-tracked reports, all confined to your sandbox (no egress outside declared endpoints, except the one-shot, human-confirmed, audited `sandy import` fetch).",
+  "name": "sandy",
   "version": "0.4.0",
-  "author": { "name": "Sandy" },
+  "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log. Sandy runs in Docker, reaches only the MCP servers you declare, and footnotes every claim in its reports to the call it came from.",
+  "author": {
+    "name": "techeretic",
+    "url": "https://github.com/techeretic"
+  },
+  "homepage": "https://github.com/techeretic/sandy#readme",
+  "repository": "https://github.com/techeretic/sandy",
+  "license": "Apache-2.0",
+  "keywords": ["mcp", "mcp-server", "sandbox", "mcp-testing", "security", "audit-log", "docker"],
   "mcpServers": {
     "sandy": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["../dist/plugin/mcp-server.js"],
-      "env": { "SANDY_CONFIG": "sandy.json" }
+      "command": "sh",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/sandy-docker.sh"]
     }
   }
 }
