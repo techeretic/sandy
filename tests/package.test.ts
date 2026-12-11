@@ -46,7 +46,7 @@ describe("npm package", () => {
       expect(files.has(f), `${f} is packed (run npm run build first if dist/ is missing)`).toBe(true);
     }
     for (const f of files) expect(f, "nothing outside the published folders").toMatch(/^(dist|bin|plugin|scripts)\/|^(package\.json|README\.md|LICENSE)$/);
-  });
+  }, 30_000); // runs `npm pack`, which can take more than vitest's 5 s default on CI runners
 
   it("has one version everywhere it is pinned (scripts/set-version.mjs sets them all)", () => {
     const read = (f: string) => readFileSync(path.join(root, f), "utf8");
