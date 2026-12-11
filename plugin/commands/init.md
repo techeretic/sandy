@@ -10,7 +10,7 @@ Set Sandy up in the current project folder.
 4. To test their own MCP server next, they add it with `sandy import <server.json|url> --tools <name>=<tool,...> --apply`, run inside the sandbox:
 
    ```sh
-   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" ghcr.io/techeretic/sandy:0.4.4 sandy import <source> --tools <name>=<tool,...> --apply
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" ghcr.io/techeretic/sandy:0.4.5 sandy import <source> --tools <name>=<tool,...> --apply
    ```
 
    The next `sandy.*` call picks the new server up on its own (its result shows `configReload: reloaded`); there is nothing to reconnect.
