@@ -5,8 +5,9 @@ name: MCP Registry
 #
 # The registry verifies ownership of every package in server.json, so they
 # must exist first: the image (release.yml, on the tag) and the npm version
-# (published by hand). If npm doesn't have the version yet, this job waits
-# for it, up to 2 hours; after that, publish npm and re-run:
+# (published by hand). This job waits for each: the image up to 1 hour (its
+# build may still be running, or be re-run), then npm up to 2 hours. After
+# that, fix what's missing and re-run:
 #   gh workflow run registry.yml -f tag=v<x.y.z>
 #
 # Auth is GitHub OIDC: no secret. mcp-publisher is pinned and its sigstore
@@ -31,7 +32,7 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,8 +54,18 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          docker manifest inspect "ghcr.io/techeretic/sandy:${VERSION}" >/dev/null \
-            || { echo "ghcr.io/techeretic/sandy:${VERSION} is missing: did release.yml run for this tag?" >&2; exit 1; }
+          # The image is built by release.yml from the tag, which can still be
+          # running (or being re-run) when the GitHub release is published: wait.
+          for i in $(seq 1 30); do
+            if docker manifest inspect "ghcr.io/techeretic/sandy:${VERSION}" >/dev/null 2>&1; then
+              echo "ghcr.io has sandy:${VERSION}"; break
+            fi
+            if [ "$i" = 30 ]; then
+              echo "ghcr.io/techeretic/sandy:${VERSION} is missing after an hour: check release.yml for this tag, then: gh workflow run registry.yml -f tag=v${VERSION}" >&2
+              exit 1
+            fi
+            echo "waiting for image ghcr.io/techeretic/sandy:${VERSION} ($i/30)"; sleep 120
+          done
           for i in $(seq 1 60); do
             if npm view "@pshetye/sandy@${VERSION}" mcpName 2>/dev/null | grep -qx "io.github.techeretic/sandy"; then
               echo "npm has @pshetye/sandy@${VERSION}"; exit 0
