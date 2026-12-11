@@ -23,6 +23,8 @@ The plugin starts Sandy with `plugin/sandy-docker.sh`, which runs the pinned ima
 
 **First run (setup mode).** With no `sandy.json` in the folder, Sandy still starts, inside its container, and offers two tools: `sandy.init` and `sandy.status`. `sandy.init` (which `/sandy:init` calls) writes the starter config, loads it with the usual sandbox check, then swaps in the full `sandy.*` tool set in the same session with one `tools/list_changed`, so there is nothing to reconnect. If the config can't start (a runtime mismatch, a bad manifest), `sandy.init` returns the error and stays available; fix the file and call it again. Setup mode only starts where a sandbox is detected: on a bare host Sandy still refuses to start. It applies to stdio; `--http` still needs a config.
 
+**Config changes apply without a reconnect.** Before each tool call, the stdio server compares a hash of `sandy.json`, its MCP manifest and its template registry with what it loaded. If they changed (for example after `sandy import <server> --apply`), it composes Sandy again from the new files, with the same validation, sandbox check and MCP fleet as a start, and the call's result carries `configReload: { outcome: "reloaded", servers }`. A config that can't start is refused: the previous one keeps serving and the result carries `configReload: { outcome: "refused", error }`, once per change. Each reload is a `config_reload` audit event (file hashes only). The previous session closes when the calls running on it finish. `--http` keeps the config it started with.
+
 `SANDY_IMAGE` overrides the image (for a mirror, or a locally built `docker build -t sandy:local .`). The first start pulls the image from `ghcr.io`, so it needs network once. With no network, load the image from a file (`docker save` on a connected machine, `docker load` on this one) and set `SANDY_IMAGE` to it, or use the manual install below.
 
 Stdio MCP servers you declare run inside the same container. The image has Node, so `npx`-launched servers work. Anything else they need must be in the image or on the mounted folder.
@@ -35,7 +37,7 @@ If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Sea
 claude mcp add sandy -- npx -y -p @pshetye/sandy sandy-mcp
 ```
 
-This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.2`) if you need a fixed one.
+This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.4.3`) if you need a fixed one.
 
 ### Manual install (no registry, air-gapped)
 
@@ -110,6 +112,7 @@ All tools are namespaced `sandy.*`. Every tool body is validated against a stric
 | Tool | Purpose |
 |------|---------|
 | `sandy.status` | The capability/health report (same shape as `sandy check --json`): sandbox runtime + reduced-mode capability, MCP connectivity, engine health, write posture. |
+| `sandy.reload` | Pick up config changes now (stdio plugin server). Every other call already does this first, so it's only needed to check: returns `reloaded`, `unchanged` or `refused` (with the error), and the servers now served. |
 | `sandy.model.usage` | The **host LLM reports its own token usage** so it lands in Sandy's audit log (AU-01). The host is the engine in plugin mode; it knows its token counts, Sandy records them. Returns the audit `seq` as a receipt. |
 
 ### File management
