@@ -118,7 +118,8 @@ A release is published to npm, GHCR, the Claude Code marketplace in this repo an
    git checkout master
    ```
 5. Create the GitHub release from the tag with the changelog entry. Publishing it runs `registry.yml`, which puts `server.json` on the official MCP Registry (GitHub OIDC, no secret). The registry checks that the npm version and the image exist, so the job waits up to 2 hours for npm; if it times out, publish npm and run `gh workflow run registry.yml -f tag=v<x.y.z>`.
-6. Smoke test from a clean folder: `/plugin install sandy --marketplace techeretic/sandy`, `/sandy:init`, then one `sandy.gather`.
+6. Point Docker's MCP Catalog at the release. Docker builds its image from the exact commit in `servers/sandy/server.yaml` of [docker/mcp-registry](https://github.com/docker/mcp-registry), so nothing updates on its own: send a pull request there (from the `techeretic/mcp-registry` fork) that sets `source.commit` to the tag's commit (`git rev-parse v<x.y.z>^{commit}`). Regenerate `tools.json` if tools changed, and run `go run ./cmd/validate --name sandy` first.
+7. Smoke test from a clean folder: `/plugin install sandy --marketplace techeretic/sandy`, `/sandy:init`, then one `sandy.gather`.
 
 ## Security issues
 
