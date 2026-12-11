@@ -4,6 +4,8 @@ The detailed history of what each Sandy release changed. Every version also has 
 
 This page used to be the "Status" section of the README.
 
+**v0.5.1 — a clearer import confirmation.** All 453 tests pass. The dialog `sandy.import` shows before fetching a URL asked "Fetch this URL once" with no hint of how to answer. It's now a choice between "Yes, fetch it once" and "No, don't fetch", with "No" preselected, so pressing Enter fetches nothing, and its message says which to pick. Only "Yes, fetch it once" allows the fetch.
+
 **v0.5.0 — add MCP servers from inside the session.** All 453 tests pass. New `sandy.import` tool (#100): ask Claude to add an MCP server and it no longer needs a `docker run` command or a reconnect.
 - Step 1, with a `source` (an https URL, or a file in the sandbox, holding an `mcp-servers.json` or an MCP Registry `server.json`) and `tools`, the allowlist per server: Sandy validates and stages the server, pinned by content hash, and returns a review.
 - Step 2, with the returned hash as `staged`: Sandy applies it with the CLI's checks (no overwrites, full re-validation, restored on refusal) and reloads, so the server works on the next call.

@@ -43,7 +43,7 @@ If Claude Code itself runs inside a sandbox (a devcontainer, Firejail, macOS Sea
 claude mcp add sandy -- npx -y -p @pshetye/sandy sandy-mcp
 ```
 
-This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.5.0`) if you need a fixed one.
+This downloads the package from npm at first start; pin a version (`@pshetye/sandy@0.5.1`) if you need a fixed one.
 
 ### Manual install (no registry, air-gapped)
 
@@ -118,7 +118,7 @@ All tools are namespaced `sandy.*`. Every tool body is validated against a stric
 | Tool | Purpose |
 |------|---------|
 | `sandy.status` | The capability/health report (same shape as `sandy check --json`): sandbox runtime + reduced-mode capability, MCP connectivity, engine health, write posture. |
-| `sandy.import` | Add an MCP server from inside the session (stdio plugin server). Step 1, `source` (an https URL or a file in the sandbox) and `tools` (the allowlist per server): validate, stage content-pinned, return the review. Step 2, `staged` (the returned hash): apply with the CLI's checks (no overwrites, full re-validation), then reload. A URL is fetched only after the user confirms in the client's own dialog (MCP elicitation); a client that can't show one is refused and pointed at the CLI. Each answer is an `import_consent` audit event. |
+| `sandy.import` | Add an MCP server from inside the session (stdio plugin server). Step 1, `source` (an https URL or a file in the sandbox) and `tools` (the allowlist per server): validate, stage content-pinned, return the review. Step 2, `staged` (the returned hash): apply with the CLI's checks (no overwrites, full re-validation), then reload. A URL is fetched only after the user picks "Yes, fetch it once" in the client's own dialog (MCP elicitation; "No" is preselected); a client that can't show one is refused and pointed at the CLI. Each answer is an `import_consent` audit event. |
 | `sandy.reload` | Pick up config changes now (stdio plugin server). Every other call already does this first, so it's only needed to check: returns `reloaded`, `unchanged` or `refused` (with the error), and the servers now served. |
 | `sandy.model.usage` | The **host LLM reports its own token usage** so it lands in Sandy's audit log (AU-01). The host is the engine in plugin mode; it knows its token counts, Sandy records them. Returns the audit `seq` as a receipt. |
 

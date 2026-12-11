@@ -40,7 +40,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.5.0" };
+const SERVER_INFO = { name: "sandy", version: "0.5.1" };
 
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
@@ -534,6 +534,10 @@ if (isDirectRun) {
  * own dialog (MCP elicitation). The model can't answer that dialog, and a
  * client that can't show one gets no fetch.
  */
+/** The two answers the import dialog offers: the values are the labels, so any client shows them readably. */
+const FETCH_YES = "Yes, fetch it once";
+const FETCH_NO = "No, don't fetch";
+
 async function importTool(server: McpServer, live: import("./live.js").LiveSession, args: Record<string, unknown>): Promise<unknown> {
   const parsed = importToolInput.safeParse(args);
   if (!parsed.success) throw new Error(`invalid sandy.import input: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
@@ -563,16 +567,25 @@ async function importTool(server: McpServer, live: import("./live.js").LiveSessi
               mode: "form",
               message:
                 `Sandy wants to fetch ${source} once, to read an MCP server's manifest. ` +
-                "It's the only network access Sandy makes outside your allowlist, and it's recorded in the audit log. Nothing is added until you review it.",
+                "It's the only network access Sandy makes outside your allowlist, and it's recorded in the audit log. Nothing is added until you review it. " +
+                `Choose "${FETCH_YES}" to allow it, or "${FETCH_NO}" to stop.`,
               requestedSchema: {
                 type: "object",
-                properties: { allow: { type: "boolean", title: "Fetch this URL once", default: false } },
-                required: ["allow"],
+                properties: {
+                  decision: {
+                    type: "string",
+                    title: "Allow this fetch?",
+                    description: `Pick "${FETCH_YES}" and submit to allow it. Anything else fetches nothing.`,
+                    enum: [FETCH_NO, FETCH_YES],
+                    default: FETCH_NO,
+                  },
+                },
+                required: ["decision"],
               },
             },
             { timeout: 10 * 60_000 },
           );
-          const allowed = answer.action === "accept" && answer.content?.["allow"] === true;
+          const allowed = answer.action === "accept" && answer.content?.["decision"] === FETCH_YES;
           audit.append("import_consent", { url: source, decision: allowed ? "allowed" : answer.action === "accept" ? "declined" : answer.action, via: "elicitation" });
           return allowed;
         };
