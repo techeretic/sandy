@@ -142,6 +142,8 @@ For Claude Desktop or any client that takes JSON, add this to its MCP config, wi
 The first start, with no `sandy.json` in the folder, offers `sandy.init` to write one.
 <!-- install-links:end -->
 
+**Listings:** Sandy is in the official [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.techeretic/sandy) as `io.github.techeretic/sandy`. A [pull request to add it to Docker's MCP Catalog](https://github.com/docker/mcp-registry/pull/8666) is open and waiting for review; once it's merged, Sandy will be in Docker Desktop's MCP Toolkit too.
+
 **As a CLI**, Sandy needs Node 22 or newer:
 
 ```bash
