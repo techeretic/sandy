@@ -15,6 +15,7 @@
   <a href="https://github.com/techeretic/sandy/actions/workflows/ci.yml"><img src="https://github.com/techeretic/sandy/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-fbbf24" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522-4fd1c5" alt="Node 22 or newer">
+  <a href="https://m8ven.ai/mcp/techeretic-sandy-ewvp7g?s=readme"><img src="https://m8ven.ai/badge/mcp/techeretic-sandy-ewvp7g?variant=verified&v=bf067417f08e8575cc2b163125ff03db" alt="M8ven Verified"></a>
 </p>
 
 <p align="center">
