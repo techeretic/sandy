@@ -114,7 +114,7 @@ describe("setup mode (no sandy.json)", () => {
     expect(await check()).toHaveLength(2);
     await client.callTool({ name: "sandy.init", arguments: {} });
     const full = await check();
-    expect(full).toHaveLength(14);
+    expect(full).toHaveLength(15);
     const byName = Object.fromEntries(full.map((t) => [t.name, t.annotations]));
     expect(byName["sandy.files.read"]?.readOnlyHint).toBe(true);
     expect(byName["sandy.files.delete"]?.destructiveHint).toBe(true);
@@ -126,7 +126,7 @@ describe("setup mode (no sandy.json)", () => {
   it("writes every tool's hints in its registerTool call, where source scanners can see them (#110)", async () => {
     const src = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/plugin/mcp-server.ts"), "utf8");
     const calls = src.split("registerTool(").slice(1).map((c) => c.slice(0, c.indexOf("description")));
-    expect(calls.length).toBe(16);
+    expect(calls.length).toBe(17);
     for (const c of calls) {
       const name = c.match(/"(sandy\.[a-z.]+)"/)?.[1];
       for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]) {

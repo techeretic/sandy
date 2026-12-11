@@ -543,6 +543,65 @@ async function applyStaged(staged: StagedImport, opts: ImportOptions): Promise<v
   }
 }
 
+/**
+ * Apply an import staged earlier, by its content hash (the `sandy.import`
+ * tool's second step, issue #100): no second fetch. The staged manifest is
+ * validated again by the same schema, then {@link applyStaged} runs its usual
+ * gates (name collision, full config re-validation, restore on refusal).
+ */
+export async function applyStagedImport(hash: string, opts: ImportOptions = {}): Promise<ImportResult> {
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new ImportError(2, "staged must be the 64-character sha256 a staged import returned");
+  const configPath = opts.configPath ?? process.env["SANDY_CONFIG"] ?? "sandy.json";
+  const stageDir =
+    opts.stageDir !== undefined ? path.resolve(opts.stageDir) : path.resolve(path.dirname(path.resolve(configPath)), DEFAULT_STAGE_DIR);
+  const stagedPath = path.join(stageDir, `${hash}.json`);
+  const raw = await readFile(stagedPath, "utf8").catch(() => {
+    throw new ImportError(2, `no staged import ${hash} (stage it first: sandy.import with a source)`);
+  });
+  let content: StagedFileContent;
+  let manifest: McpServersManifest;
+  try {
+    content = JSON.parse(raw) as StagedFileContent;
+    manifest = mcpServersManifestSchema.parse(content.manifest);
+  } catch (err) {
+    throw new ImportError(3, `staged import ${hash} does not validate (fail-closed): ${(err as Error).message}`);
+  }
+  const staged: StagedImport = {
+    path: stagedPath,
+    hash,
+    fetchedAt: content.source.fetchedAt,
+    source: content.source.url,
+    manifest,
+    networkLines: computeNetworkLines(manifest.servers),
+    envNames: computeEnvNames(manifest),
+    questions: manifest.servers.map((s) => ({ server: s.name, exposed: [...s.capabilities], allowed: [...s.allowed_tools] })),
+  };
+  await applyStaged(staged, { ...opts, configPath });
+  (opts.audit ?? new InMemoryAuditLogger()).append("import_staged", {
+    path: stagedPath,
+    sha256: hash,
+    servers: manifest.servers.map((s) => s.name),
+    applied: true,
+  });
+  return {
+    format: "native",
+    staged: stagedPath,
+    hash,
+    source: staged.source,
+    applied: true,
+    review: {
+      servers: manifest.servers.map((s) => ({
+        name: s.name,
+        transport: s.transport,
+        allowedTools: s.allowed_tools,
+        exposedCount: s.capabilities.length,
+      })),
+      networkLines: staged.networkLines,
+      envNames: staged.envNames,
+    },
+  };
+}
+
 function isRegistrySource(text: string): boolean {
   try {
     return isRegistryServerJson(JSON.parse(text));

@@ -334,3 +334,41 @@ export interface FilesMutateResult {
 }
 
 export type { Claim, Gap };
+
+/**
+ * `sandy.import` (issue #100): add an MCP server from inside the session.
+ * Step 1 (`source`) validates and stages, and returns the review; step 2
+ * (`staged`, the hash from step 1) applies it. A URL is fetched only after the
+ * user confirms in the client's own dialog (MCP elicitation), never on the
+ * model's say-so.
+ */
+export const importToolObject = z
+  .object({
+    source: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Where the server's manifest is: an https URL (fetched once, only after the user confirms), or a file inside the sandbox. A Sandy mcp-servers.json or an MCP Registry server.json.",
+      ),
+    tools: z
+      .record(z.string(), z.array(z.string().min(1)).min(1))
+      .optional()
+      .describe(
+        "The allowlist, per server name: which of its tools Sandy may call. Required for a server.json, which lists no tools. Ask the user; never widen it yourself.",
+      ),
+    registrySource: z
+      .enum(["remote", "package"])
+      .optional()
+      .describe("For a server.json offering both: its hosted remote, or its local package. Ask the user; a remote sends every query to a third party."),
+    staged: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, { message: "must be the sha256 a staged import returned" })
+      .optional()
+      .describe("Apply this staged import (the hash from step 1), after the user has reviewed it."),
+  })
+  .strict();
+
+export const importToolInput = importToolObject.refine((v) => (v.source === undefined) !== (v.staged === undefined), {
+  message: "give exactly one of source (stage) or staged (apply)",
+});

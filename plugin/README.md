@@ -20,6 +20,7 @@ Sandy needs [Docker](https://docs.docker.com/get-docker/). In Claude Code:
 - "Use Sandy to run the demo request in demo-request.json and tell me what came back and what was refused."
 - "With Sandy, call the demo server's `read_deals` for EMEA and APAC and its `export_all`, then show me what the allowlist let through and what it refused."
 - "Use Sandy to gather this quarter's open incidents from our `tickets` MCP server and write a report where every number links to the call it came from."
+- "Add the MCP server described at https://example.com/server.json to Sandy, allowing only its read tools, then call one and show me the audit log." (Sandy asks you before it fetches the URL.)
 - "Check Sandy's status: is the sandbox real, and which MCP servers are connected?"
 
 ## What the plugin runs, downloads and sends
@@ -27,7 +28,8 @@ Sandy needs [Docker](https://docs.docker.com/get-docker/). In Claude Code:
 - **Runs:** `sandy-docker.sh`, a short shell script in this folder. It checks that Docker is available and starts Sandy's container with `docker run`: `ghcr.io/techeretic/sandy:<version>`, pinned to this plugin's version, running as your user, with only your project folder mounted (at the same path). Sandy refuses to start outside a sandbox.
 - **Downloads:** that image, from GitHub's container registry (`ghcr.io`, served via `pkg-containers.githubusercontent.com`), the first time it starts and after an update. The image is built in this repo's public CI, signed with cosign, and ships an SBOM and build provenance.
 - **Sends:** nothing to the plugin's authors; there is no telemetry. Inside the container Sandy talks only to the MCP servers you declare in `sandy.json`, and only calls their allowlisted tools. Environment variables reach the container only if you name them in `SANDY_PASS_ENV`.
-- **Writes:** `sandy.json` and related files when you run `sandy.init`, the audit log, and reports, all in your project folder.
+- **Fetches, only when you say yes:** when you ask Sandy to add an MCP server from a URL, `sandy.import` shows you a confirmation dialog first and fetches that one URL only if you allow it. The fetch is recorded in the audit log, and nothing is added until you've reviewed it.
+- **Writes:** `sandy.json` and related files when you run `sandy.init` or add a server with `sandy.import`, the audit log, and reports, all in your project folder.
 
 The source for everything in the image is this repository: [github.com/techeretic/sandy](https://github.com/techeretic/sandy).
 

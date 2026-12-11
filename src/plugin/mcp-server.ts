@@ -17,6 +17,8 @@ import {
   writeApproveInput,
   writeRevokeInput,
   writeToolInput,
+  importToolObject,
+  importToolInput,
 } from "./tools.js";
 
 /**
@@ -38,7 +40,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.4.6" };
+const SERVER_INFO = { name: "sandy", version: "0.5.0" };
 
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
@@ -100,7 +102,7 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
         title: "Reload Sandy's config",
         annotations: { title: "Reload Sandy's config", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         description:
-          "Pick up changes to sandy.json or its MCP server manifest now, e.g. after `sandy import --apply` added a server. " +
+          "Pick up changes to sandy.json or its MCP server manifest now, e.g. after you edited it, or `sandy import --apply` ran in a terminal. " +
           "Every other sandy.* call also does this first, so this is only needed to check. A config that can't start is refused and the previous one keeps serving.",
         inputSchema: {},
       },
@@ -109,6 +111,20 @@ export function registerSandyTools(server: McpServer, source: SandyApi | LiveSes
         const servers = live.session.sandy.loaded.manifest.servers.map((s) => s.name);
         return { outcome: notice?.outcome ?? "unchanged", servers, ...(notice?.error ? { error: notice.error, isError: true } : {}) };
       }),
+    );
+
+    server.registerTool(
+      "sandy.import",
+      {
+        title: "Add an MCP server",
+        annotations: { title: "Add an MCP server", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        description:
+          "Add an MCP server to Sandy, in two steps. 1) Call with `source` (an https URL or a file in the sandbox holding an mcp-servers.json or MCP Registry server.json) and `tools` (the allowlist per server; ask the user which tools): " +
+          "Sandy validates it, stages it and returns the review. A URL is fetched only after the user confirms in a dialog Sandy shows them. " +
+          "2) Show the user the review; if they agree, call with `staged` (the returned hash) to apply it. The new server is usable on the next call, with no reconnect.",
+        inputSchema: importToolObject.shape,
+      },
+      wrap((args) => importTool(server, live, args)),
     );
   }
 
@@ -509,4 +525,86 @@ if (isDirectRun) {
     process.stderr.write(`sandy mcp-server: ${(err as Error).message}\n`);
     process.exitCode = 1;
   });
+}
+
+/**
+ * `sandy.import` (issue #100): stage an MCP server from a URL or a sandbox
+ * file, or apply a staged one. The trust model is the CLI's: a URL is the one
+ * human-confirmed egress exception, so the user confirms it in the client's
+ * own dialog (MCP elicitation). The model can't answer that dialog, and a
+ * client that can't show one gets no fetch.
+ */
+async function importTool(server: McpServer, live: import("./live.js").LiveSession, args: Record<string, unknown>): Promise<unknown> {
+  const parsed = importToolInput.safeParse(args);
+  if (!parsed.success) throw new Error(`invalid sandy.import input: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
+  const body = parsed.data;
+  const { applyStagedImport, runImport, ImportError } = await import("../import.js");
+  const configPath = live.configFile;
+  const run = await live.use(async (session) => {
+    const audit = session.sandy.audit;
+    try {
+      if (body.staged !== undefined) {
+        return { result: await applyStagedImport(body.staged, { configPath, audit }) };
+      }
+      const source = body.source!;
+      const common = { configPath, audit, ...(body.tools ? { tools: body.tools } : {}), ...(body.registrySource ? { registrySource: body.registrySource } : {}) };
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(source)) {
+        if (!/^https?:\/\//i.test(source)) return { refused: `only http(s) URLs can be imported, not ${source}` };
+        if (server.server.getClientCapabilities()?.elicitation === undefined) {
+          return {
+            refused:
+              "This client can't show the confirmation dialog Sandy needs before it fetches a URL, so nothing was fetched. " +
+              "Save the manifest into the project and import that file, or run `sandy import <url>` in a terminal.",
+          };
+        }
+        const confirm = async (): Promise<boolean> => {
+          const answer = await server.server.elicitInput(
+            {
+              mode: "form",
+              message:
+                `Sandy wants to fetch ${source} once, to read an MCP server's manifest. ` +
+                "It's the only network access Sandy makes outside your allowlist, and it's recorded in the audit log. Nothing is added until you review it.",
+              requestedSchema: {
+                type: "object",
+                properties: { allow: { type: "boolean", title: "Fetch this URL once", default: false } },
+                required: ["allow"],
+              },
+            },
+            { timeout: 10 * 60_000 },
+          );
+          const allowed = answer.action === "accept" && answer.content?.["allow"] === true;
+          audit.append("import_consent", { url: source, decision: allowed ? "allowed" : answer.action === "accept" ? "declined" : answer.action, via: "elicitation" });
+          return allowed;
+        };
+        return { result: await runImport({ url: source }, { ...common, confirm }) };
+      }
+      // A file: inside the sandbox only, by the same real-path check as sandy.files.*.
+      const file = await session.sandy.enforcer.paths.resolve(path.resolve(path.dirname(configPath), source));
+      return { result: await runImport({ file }, common) };
+    } catch (err) {
+      if (err instanceof ImportError) return { refused: err.message };
+      throw err;
+    }
+  });
+  const outcome = run.value;
+  if ("refused" in outcome) return { imported: false, error: outcome.refused, isError: true };
+  const r = outcome.result!;
+  if (!r.applied) {
+    return {
+      staged: r.hash,
+      source: r.source,
+      format: r.format,
+      review: r.review,
+      next: `Show the user this review: the servers, the tools each may use, any network lines and env vars. If they agree, call sandy.import with staged: "${r.hash}".`,
+    };
+  }
+  // Applied: load the new config now, so the next call can use the server.
+  const notice = await live.refresh();
+  return {
+    applied: true,
+    review: r.review,
+    reload: notice?.outcome ?? "unchanged",
+    servers: live.session.sandy.loaded.manifest.servers.map((s) => s.name),
+    ...(notice?.error ? { error: notice.error, isError: true } : {}),
+  };
 }

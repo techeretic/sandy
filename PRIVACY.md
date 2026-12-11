@@ -10,7 +10,7 @@ Sandy is software you run yourself. It has no service of its own: it collects no
 
 Nothing is kept anywhere else, and deleting those files removes it. Sandy has no account and nothing to sign in to.
 
-**What Sandy contacts.** Only the MCP servers you declare in your config, and only their allowlisted tools; outbound network is limited to the endpoints you list. The Claude Code plugin also has Docker download Sandy's image from GitHub's container registry (`ghcr.io/techeretic/sandy`) the first time it starts, and the npm package comes from the npm registry. Those downloads are covered by GitHub's and npm's own privacy policies.
+**What Sandy contacts.** Only the MCP servers you declare in your config, and only their allowlisted tools; outbound network is limited to the endpoints you list. When you add an MCP server from a URL, Sandy fetches that one URL, only after you confirm it, and records the fetch in the audit log. The Claude Code plugin also has Docker download Sandy's image from GitHub's container registry (`ghcr.io/techeretic/sandy`) the first time it starts, and the npm package comes from the npm registry. Those downloads are covered by GitHub's and npm's own privacy policies.
 
 **Your MCP servers and your AI client** see what you send them, under their own policies. Sandy passes credentials to an MCP server only when your config names them, as references to environment variables (plus `SANDY_PASS_ENV` for the plugin's container); the config holds the names, not the values.
 

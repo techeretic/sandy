@@ -37,6 +37,9 @@ export type AuditEventType =
   // and its bytes are auditable) and the staged/apply decision.
   | "import_fetch"
   | "import_staged"
+  // The user's answer to a URL import's fetch (issue #100, the MCP tool): asked
+  // through the client's own dialog (MCP elicitation), never by the model.
+  | "import_consent"
   // `sandy mcp --http` (decision #13): every HTTP request to the MCP server —
   // method, path, origin, JSON-RPC method names, status. Never params.
   | "mcp_ingress"

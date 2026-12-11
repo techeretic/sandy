@@ -65,7 +65,7 @@ describe("npm package", () => {
     }
     expect(read("plugin/sandy-docker.sh").match(/^VERSION=(.*)$/m)?.[1], "Docker launcher").toBe(pkg.version);
     const tags = [...read("plugin/commands/init.md").matchAll(/ghcr\.io\/techeretic\/sandy:([^\s`]+)/g)].map((m) => m[1]);
-    expect(tags.length).toBeGreaterThan(0);
+    for (const t of tags) expect(t, "/sandy:init image tag").toBe(pkg.version);
     // README one-click installs (scripts/install-links.mjs).
     const block = read("README.md").match(/<!-- install-links:start[\s\S]*?<!-- install-links:end -->/)?.[0] ?? "";
     const vscode = block.match(/\(https:\/\/vscode\.dev\/redirect\?url=([^)\s]+)\)/)?.[1];
