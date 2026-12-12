@@ -6,8 +6,8 @@
 <title>Sandy · An AI assistant that can't leave its sandbox</title>
 <meta name="description" content="Sandy runs your MCP servers inside a sandbox it checks at startup. It calls only the tools you allow, reaches only the hosts you list, and footnotes every claim back to the call it came from.">
 <link rel="canonical" href="https://sandy.prathamesh.dev/">
-<link rel="icon" href="assets/sandy-icon.svg" type="image/svg+xml">
-<link rel="icon" href="assets/icon-256.png" type="image/png" sizes="256x256">
+<link rel="icon" href="/assets/sandy-icon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icon-256.png" type="image/png" sizes="256x256">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Sandy · An AI assistant that can't leave its sandbox">
 <meta property="og:description" content="A sandbox for MCP servers: allowlisted tools, no undeclared network access, a full audit log, and reports that cite every source.">
@@ -17,130 +17,7 @@
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#101014">
-<style>
-  :root {
-    --bg: #101014;
-    --panel: #16161d;
-    --panel-2: #1c1c25;
-    --line: #2a2a36;
-    --text: #ececf1;
-    --muted: #a3a3b2;
-    --amber: #fbbf24;
-    --teal: #4fd1c5;
-    --red: #f87171;
-    --radius: 14px;
-    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--teal); text-underline-offset: 3px; }
-  a:hover { color: #7be3d9; }
-  code { font-family: var(--mono); font-size: 0.9em; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.35em; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-
-  /* nav */
-  nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
-  nav .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 18px; }
-  nav .brand svg { width: 30px; height: 30px; }
-  nav ul { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
-  nav ul a { color: var(--muted); text-decoration: none; }
-  nav ul a:hover { color: var(--text); }
-  @media (max-width: 640px) { nav ul li:not(:last-child) { display: none; } }
-
-  /* hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 48px; align-items: center; padding: 56px 0 72px; }
-  .hero h1 { font-size: clamp(40px, 6vw, 64px); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 18px; }
-  .hero h1 em { font-style: normal; color: var(--amber); }
-  .hero p.lede { font-size: 20px; color: var(--muted); max-width: 40ch; margin: 0 0 30px; }
-  .hero .mark svg { width: 220px; height: 220px; filter: drop-shadow(0 12px 24px rgba(0,0,0,.35)); }
-  @media (max-width: 820px) { .hero { grid-template-columns: minmax(0, 1fr); } .hero .mark { display: none; } }
-
-  .install { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; max-width: 560px; }
-  .install .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-  pre { margin: 0; font-family: var(--mono); font-size: 15px; line-height: 1.7; overflow-x: auto; color: var(--text); }
-  pre .p { color: var(--amber); user-select: none; }
-  pre .c { color: #6f6f80; }
-  .copy { font: 600 12px/1 system-ui, sans-serif; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; text-transform: none; letter-spacing: 0; }
-  .copy:hover { color: var(--text); border-color: var(--muted); }
-  .note { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
-
-  .buttons { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
-  .btn:hover { border-color: var(--muted); color: var(--text); }
-  .btn.primary { background: var(--teal); color: #0b1f1d; border-color: var(--teal); }
-  .btn.primary:hover { background: #7be3d9; color: #0b1f1d; }
-  .btn svg { width: 18px; height: 18px; }
-
-  /* sections */
-  section { padding: 72px 0; border-top: 1px solid var(--line); }
-  .kicker { color: var(--amber); font: 600 13px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 14px; }
-  h2 { font-size: clamp(28px, 3.6vw, 38px); line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 18px; }
-  h3 { font-size: 19px; margin: 0 0 8px; }
-  .intro { color: var(--muted); font-size: 18px; max-width: 64ch; margin: 0 0 36px; }
-
-  .problem { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
-  .problem p { margin: 0 0 16px; }
-  .problem .big { font-size: 22px; line-height: 1.5; color: var(--text); }
-  @media (max-width: 820px) { .problem { grid-template-columns: 1fr; gap: 8px; } }
-
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 36px; counter-reset: step; }
-  .steps li { list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; counter-increment: step; }
-  .steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: var(--amber); font: 700 14px var(--mono); margin-bottom: 12px; }
-  .steps p { margin: 0; color: var(--muted); font-size: 15.5px; }
-  .steps { padding: 0; }
-  @media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
-
-  figure { margin: 0; }
-  figure img { display: block; width: 100%; height: auto; border-radius: 12px; }
-  figcaption { color: var(--muted); font-size: 14.5px; margin-top: 12px; text-align: center; }
-  .shots { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: start; }
-  @media (max-width: 820px) { .shots { grid-template-columns: 1fr; } }
-
-  .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .rule { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
-  .rule .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--panel-2); border: 1px dashed var(--amber); margin-bottom: 14px; }
-  .rule .icon svg { width: 18px; height: 18px; stroke: var(--teal); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .rule p { margin: 0; color: var(--muted); font-size: 15.5px; }
-  @media (max-width: 900px) { .rules { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 600px) { .rules { grid-template-columns: 1fr; } }
-
-  .ways { display: grid; gap: 18px; }
-  .way { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 28px; align-items: start; }
-  .way p { color: var(--muted); font-size: 15.5px; margin: 0 0 14px; }
-  .way pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; }
-  .way .more { font-size: 14.5px; }
-  @media (max-width: 820px) { .way { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
-
-  .trust { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 40px; padding: 0; margin: 0; }
-  .trust li { list-style: none; padding-left: 28px; position: relative; color: var(--muted); }
-  .trust li strong { color: var(--text); }
-  .trust li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 12px; height: 12px; border-radius: 3px; border: 2px dashed var(--amber); }
-  @media (max-width: 720px) { .trust { grid-template-columns: 1fr; } }
-
-  .listings { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
-  .listings a { display: inline-flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); text-decoration: none; color: var(--text); min-width: 180px; }
-  .listings a span { font-size: 13px; color: var(--muted); font-family: var(--mono); }
-  .listings a:hover { border-color: var(--muted); }
-
-  .reading { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .reading a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; text-decoration: none; color: var(--text); }
-  .reading a:hover { border-color: var(--muted); }
-  .reading a span { display: block; color: var(--muted); font-size: 15px; margin-top: 6px; }
-  .reading a small { color: var(--amber); font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
-  @media (max-width: 720px) { .reading { grid-template-columns: 1fr; } }
-
-  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14.5px; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  footer a { color: var(--muted); }
-  footer a:hover { color: var(--text); }
-</style>
+<link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
 
@@ -154,7 +31,7 @@
     <a class="brand" href="#top"><svg aria-hidden="true"><use href="#sandy"/></svg>Sandy</a>
     <ul>
       <li><a href="#how">How it works</a></li>
-      <li><a href="#rules">Rules</a></li>
+      <li><a href="#guides">Guides</a></li>
       <li><a href="#install">Install</a></li>
       <li><a href="https://github.com/techeretic/sandy">GitHub</a></li>
     </ul>
@@ -210,11 +87,11 @@
 
     <div class="shots">
       <figure>
-        <img src="assets/sandy-run.png" width="1956" height="1054" loading="lazy" alt="Terminal: a sandy run inside Firejail. Two allowed calls, read_deals and read_contacts, succeed; a third, export_all, is refused because it is not in the allowlist for server crm. The run finishes with 2 claims and 1 gap.">
+        <img src="/assets/sandy-run.png" width="1956" height="1054" loading="lazy" alt="Terminal: a sandy run inside Firejail. Two allowed calls, read_deals and read_contacts, succeed; a third, export_all, is refused because it is not in the allowlist for server crm. The run finishes with 2 claims and 1 gap.">
         <figcaption>A run with one tool that isn't allowed: it's refused before any call is made.</figcaption>
       </figure>
       <figure>
-        <img src="assets/report.png" width="2020" height="1792" loading="lazy" alt="The report Sandy wrote: findings with footnotes [1] and [2], a Gaps section naming the refused export_all call, and a Provenance table listing server, tool, argument hash and time for each claim.">
+        <img src="/assets/report.png" width="2020" height="1792" loading="lazy" alt="The report Sandy wrote: findings with footnotes [1] and [2], a Gaps section naming the refused export_all call, and a Provenance table listing server, tool, argument hash and time for each claim.">
         <figcaption>The report it writes: every finding footnoted, the refused call listed as a gap.</figcaption>
       </figure>
     </div>
@@ -255,7 +132,7 @@
       <div class="rule">
         <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></div>
         <h3>Everything is logged</h3>
-        <p>An append-only audit log records every operation. Arguments are stored as hashes, not values, unless you ask otherwise.</p>
+        <p>An append-only audit log records every operation. Call arguments are stored as hashes, never their values.</p>
       </div>
     </div>
   </div>
@@ -301,6 +178,19 @@
 <span class="p">$ </span>sandy check --config sandy.json
 <span class="p">$ </span>sandy run demo-request.json --config sandy.json</pre>
       </div>
+    </div>
+  </div>
+</section>
+
+<section id="guides">
+  <div class="wrap">
+    <p class="kicker">Guides</p>
+    <h2>Put it to work.</h2>
+    <p class="intro">Step by step, with the real commands and the real output.</p>
+    <div class="guides">
+      <a href="/guides/test-untrusted-mcp-server/"><h3>Test an untrusted MCP server safely</h3><span>Run a server you haven't vetted in a sandbox, allow only the tools you choose, and review the exact command before it runs.</span></a>
+      <a href="/guides/mcp-server-docker-egress-allowlist/"><h3>Run an MCP server in Docker with an egress allowlist</h3><span>Only the hosts you list, checked at every redirect, inside a network with no other route out.</span></a>
+      <a href="/guides/audit-mcp-tool-calls/"><h3>Audit every MCP tool call</h3><span>What's logged and what never is, how to query it with jq, and how to check an argument hash.</span></a>
     </div>
   </div>
 </section>

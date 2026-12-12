@@ -49,7 +49,7 @@ A complete annotated example is in [`config/sandy.json`](../config/sandy.json) a
 | `confirmation_required` | `delete`/`overwrite`/`rename`/`create`[] | `["delete","overwrite"]` | Which file ops require confirmation. **`delete` and `overwrite` are required** — the schema enforces "stricter, never looser." |
 | `undo_depth` | int ≥ 0 | `0` | How many file mutations are undoable within a session. |
 | `dry_run_default` | bool | `false` | Whether file ops default to plan-only. |
-| `audit_payload_logging` | bool | `false` | Whether to log call payloads (args are logged by hash by default). |
+| `audit_payload_logging` | bool | `false` | Add the local model's prompt and completion to its `model_invocation` audit events (standalone mode). MCP call arguments are always logged by hash, and returned data is never logged, either way. |
 | `ignore_patterns` | string[] | `[]` | Glob patterns excluded from file operations (e.g. `*.env`). |
 | `approval_ttl_seconds` | int 1–86400 | `1800` | How long a write approval is valid (see [Security model → Write-back](security.md#write-back-q6)). |
 

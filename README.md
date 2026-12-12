@@ -219,7 +219,7 @@ It also handles paged lists, resources, prompts, progress, cancellation, logging
 - **No sandbox, no start.** Sandy detects its boundary at launch and refuses to run on a bare host.
 - **Least privilege.** Only the paths, network endpoints, servers and tools you list. Tool allowlists are never expanded automatically.
 - **Read-only by default.** Writing back to a system needs an admin allowlist entry plus a one-time, time-limited, audited approval for each write.
-- **Everything is logged.** An append-only JSONL audit log records every operation. By default, arguments are stored as hashes, not values.
+- **Everything is logged.** An append-only JSONL audit log records every operation. MCP call arguments are stored as hashes, never their values.
 - **Portable.** The sandbox guarantees are expressed as a capability manifest, not per-platform code.
 
 The [security model](guide/security.md) has the full threat model, including the accepted limits.

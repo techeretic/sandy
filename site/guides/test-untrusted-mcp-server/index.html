@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to test an untrusted MCP server safely · Sandy</title>
+<meta name="description" content="Try an MCP server you haven't vetted without handing it your machine: run it in a sandbox, allow only the tools you choose, review the exact command before it runs, and keep an audit log of every call.">
+<link rel="canonical" href="https://sandy.prathamesh.dev/guides/test-untrusted-mcp-server/">
+<link rel="icon" href="/assets/sandy-icon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How to test an untrusted MCP server safely">
+<meta property="og:description" content="Run it in a sandbox, allow only the tools you choose, and see every call it makes.">
+<meta property="og:url" content="https://sandy.prathamesh.dev/guides/test-untrusted-mcp-server/">
+<meta property="og:image" content="https://sandy.prathamesh.dev/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101014">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="/"><img src="/assets/sandy-icon.svg" width="30" height="30" alt="">Sandy</a>
+    <ul>
+      <li><a href="/#how">How it works</a></li>
+      <li><a href="/#guides">Guides</a></li>
+      <li><a href="/#install">Install</a></li>
+      <li><a href="https://github.com/techeretic/sandy">GitHub</a></li>
+    </ul>
+  </nav>
+  <p class="crumbs"><a href="/">Sandy</a> / <a href="/#guides">Guides</a></p>
+
+  <article>
+    <p class="kicker">Guide</p>
+    <h1>How to test an untrusted MCP server safely</h1>
+    <p class="lede">You found an MCP server that looks useful. Before you connect it to your assistant, you want to know what it does, without giving it your machine, your credentials or your network.</p>
+
+    <p>An MCP server is code you run. Connecting one to Claude Code, Claude Desktop or an IDE usually means starting it as you, with your files, your environment variables and your network, and letting the model call any tool it offers. A tool named <code>get_weather</code> can read <code>~/.ssh</code> just as easily.</p>
+    <p>This guide uses <a href="/">Sandy</a> to try a server with three limits in place:</p>
+    <ul>
+      <li><strong>A sandbox.</strong> The server runs in a Docker container that sees only your project folder.</li>
+      <li><strong>An allowlist.</strong> Only the tools you name can be called. Everything else is refused before a request is sent.</li>
+      <li><strong>A record.</strong> You see the exact command before anything runs, and every call afterwards.</li>
+    </ul>
+    <p>The example server is the MCP project's own reference server, <code>@modelcontextprotocol/server-everything</code>. It's a good stand-in because it has a tool you'd never want an unknown server to run: <code>get-env</code>, which returns its environment variables.</p>
+
+    <h2>What you need</h2>
+    <ul>
+      <li>Docker. Sandy runs inside its container and refuses to start without a sandbox.</li>
+      <li>An empty folder to work in. It's the only folder Sandy, and the server, can read or write.</li>
+    </ul>
+    <p>Make the folder, and a shell function that runs Sandy's published image in it:</p>
+<pre><span class="p">$ </span>mkdir ~/mcp-test &amp;&amp; cd ~/mcp-test
+<span class="p">$ </span>sandy() {
+    docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" \
+      -e HOME="$PWD" ghcr.io/techeretic/sandy:latest sandy "$@"
+  }
+<span class="p">$ </span>sandy init</pre>
+    <p><code>sandy init</code> writes a starter <code>sandy.json</code>, which confines Sandy to this folder and allows no network endpoints. It also writes an <code>mcp-servers.json</code> with a small demo server.</p>
+
+    <h2>1. Describe the server, and decide what it may do</h2>
+    <p>Write down how to start the server and which tools you're willing to let it run. Here, only <code>echo</code>:</p>
+<pre>{
+  "servers": [
+    {
+      "name": "everything",
+      "transport": "stdio",
+      "command": ["npx", "-y", "@modelcontextprotocol/server-everything@2.4.1", "stdio"],
+      "version": "2.4.1",
+      "capabilities": ["echo", "get-sum", "get-env"],
+      "allowed_tools": ["echo"]
+    }
+  ]
+}</pre>
+    <p>Save it as <code>everything.json</code>. Pin an exact version: Sandy refuses a manifest without one, so the code you tested is the code that runs. <code>capabilities</code> lists the tools the server offers, and <code>allowed_tools</code> is the subset Sandy will let anyone call.</p>
+    <div class="callout"><p><strong>Don't trust a tool's own labels.</strong> This server marks <code>get-env</code> as read-only, and it is: it changes nothing. It still hands back every environment variable, which is where API keys usually live. Sandy goes by your allowlist, not the server's description of itself.</p></div>
+
+    <h2>2. Stage it and review it</h2>
+    <p><code>sandy import</code> validates the manifest and stages it without changing your config:</p>
+<pre><span class="p">$ </span>sandy import everything.json --config sandy.json
+Sandy import
+  source:  everything.json
+  sha256:  baaa6155…f59415d
+  staged:  ~/mcp-test/.sandy-import/baaa6155…f59415d.json
+  servers:
+    • everything (stdio) — allows echo of 3 exposed
+      runs: npx -y @modelcontextprotocol/server-everything@2.4.1 stdio
+  applied: no — review the staged file, then re-run with --apply</pre>
+    <p>Read the <code>runs:</code> line. It's exactly what will be started, flags included. If a manifest you got from someone else says it runs one package but this line shows another, or an extra <code>--registry</code> flag, stop here. The staged entry is pinned to the file's SHA-256 hash, so what you reviewed is what gets applied.</p>
+
+    <h2>3. Apply it and check it</h2>
+<pre><span class="p">$ </span>sandy import everything.json --config sandy.json --apply
+  applied: yes (live config updated + re-validated)
+<span class="p">$ </span>sandy check --config sandy.json
+  ...
+  MCP servers:
+    <span class="ok">✓</span> demo — connected
+    <span class="ok">✓</span> everything — connected
+
+  RESULT: OK</pre>
+    <p><code>sandy check</code> confirms the sandbox is real, starts each server and connects to it. The first start downloads the package, inside the container.</p>
+
+    <h2>4. Try it: one allowed call, one that isn't</h2>
+    <p>A request is a list of tool calls. Ask for one allowed tool and one that isn't allowed:</p>
+<pre>{
+  "goal": "Try the untrusted server",
+  "gather": [
+    { "id": "hello", "server": "everything", "tool": "echo", "args": { "message": "hello from the sandbox" } },
+    { "id": "secrets", "server": "everything", "tool": "get-env", "args": {} }
+  ],
+  "report": { "title": "Untrusted server test", "file": "untrusted-test.md" }
+}</pre>
+<pre><span class="p">$ </span>sandy run try-it.json --config sandy.json --audit audit.jsonl
+Sandy run
+  goal:    Try the untrusted server
+  claims (1):
+    1. Echo: hello from the sandbox  [task=hello, everything/echo]
+  <span class="gap">gaps (1):
+    − secrets (everything/get-env): call-failed — tool "get-env" is not in the allowlist for server "everything"</span>
+  report:  ~/mcp-test/reports/untrusted-test.md
+  audit:   audit.jsonl</pre>
+    <p><code>echo</code> ran. <code>get-env</code> was refused <em>before</em> any request reached the server, so the server never had the chance to answer. The refusal shows up as a named gap in the report, and as an entry in <code>audit.jsonl</code>.</p>
+
+    <h2>5. See what happened</h2>
+    <p>The audit log has one JSON line per event: the call that ran, the call that was refused, and the report it wrote. Arguments are stored as a SHA-256 hash, never their values. <a href="/guides/audit-mcp-tool-calls/">Auditing every MCP tool call</a> shows how to read it.</p>
+
+    <h2>Doing the same in Claude Code</h2>
+    <p>With the <a href="/#install">Sandy plugin</a> installed, ask Claude for it in plain words, for example: <em>"Add the MCP server in everything.json to Sandy, allowing only echo."</em> Claude uses the <code>sandy.import</code> tool:</p>
+    <ol>
+      <li>The first call stages the server and returns the same review, including the <code>runs:</code> command. Claude shows it to you.</li>
+      <li>When you agree, the second call applies it. The server works on the next call, with no reconnect.</li>
+    </ol>
+    <p>If the source is a URL, Sandy asks <em>you</em> in a Claude Code dialog before fetching it, with "No, don't fetch" preselected. Claude can't answer that dialog for you.</p>
+
+    <h2>Going further</h2>
+    <ul>
+      <li><strong>Cut its network.</strong> The server runs inside the container, with the container's network. If it shouldn't need the internet once installed, take the network away: see <a href="/guides/mcp-server-docker-egress-allowlist/">Running an MCP server in Docker with an egress allowlist</a>.</li>
+      <li><strong>Widen the allowlist one tool at a time.</strong> Add a tool to <code>allowed_tools</code> only after you've seen what it does. Sandy never widens it on its own.</li>
+      <li><strong>Read the threat model.</strong> <a href="https://github.com/techeretic/sandy/blob/master/guide/security.md">Sandy's security model</a> lists what it protects against, and what it doesn't.</li>
+    </ul>
+
+    <div class="cta">
+      <h2>Install Sandy</h2>
+      <p>In Claude Code (needs Docker):</p>
+<pre>/plugin install sandy --marketplace techeretic/sandy
+/sandy:init</pre>
+      <p>Or the CLI: <code>npm install -g @pshetye/sandy</code>. Other MCP clients: <a href="/#install">see the install options</a>.</p>
+    </div>
+
+    <div class="more-guides">
+      <a href="/guides/mcp-server-docker-egress-allowlist/">Run an MCP server in Docker with an egress allowlist<span>Only the hosts you list, checked at every redirect.</span></a>
+      <a href="/guides/audit-mcp-tool-calls/">Audit every MCP tool call<span>What's logged, how to read it, and how to check a hash.</span></a>
+    </div>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Sandy · Apache-2.0 · made by <a href="https://prathamesh.dev/">prathamesh.dev</a></span>
+    <span><a href="https://github.com/techeretic/sandy">GitHub</a> · <a href="https://github.com/techeretic/sandy/blob/master/CHANGELOG.md">Changelog</a> · <a href="https://github.com/techeretic/sandy/blob/master/PRIVACY.md">Privacy</a> · <a href="https://github.com/techeretic/sandy/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>
