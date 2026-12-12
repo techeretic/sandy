@@ -40,7 +40,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.5.2" };
+const SERVER_INFO = { name: "sandy", version: "0.5.3" };
 
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text

@@ -111,7 +111,10 @@ Sandy check
     ghcr.io/techeretic/sandy:latest sandy run request.json --config sandy.json
   claims (1):
     1. Echo: hello from the sandbox  [task=hello, everything/echo]</pre>
-    <p>The server works, and neither it nor anything it starts can open a connection.</p>
+    <p>The server works, and neither it nor anything it starts can open a connection. <code>sandy check</code> confirms it on its <code>stdio:</code> line, which reports the sandbox's network for every stdio server:</p>
+<pre>  stdio:       stdio MCP server "everything": no network (the sandbox has loopback only)</pre>
+    <p>Under Docker's default network, the same line warns instead:</p>
+<pre>  stdio:       <span class="gap">⚠ stdio MCP server "everything" can reach any host this sandbox can (eth0 has a route out): allowed_network covers only Sandy's own connections. To contain it, run the sandbox with no route out (Docker: --network none, or an --internal network)</span></pre>
 
     <h2>Limits worth knowing</h2>
     <ul>

@@ -391,6 +391,8 @@ function formatCheckText(r: SandyCheckReport, auditFile?: string): string {
   lines.push(`  roots:       ${r.sandbox.allowedPaths.join(", ")}`);
   lines.push(`  egress:      ${r.sandbox.allowedNetwork.length > 0 ? r.sandbox.allowedNetwork.join(", ") : "(none declared)"}`);
   lines.push(`  capability:  ${r.sandbox.summary}`);
+  const stdio = r.sandbox.stdioNetwork;
+  if (stdio) lines.push(`  stdio:       ${stdio.network === "open" ? "\u26a0 " : ""}${stdio.detail}`);
   if (r.sandbox.lost.length > 0) {
     for (const loss of r.sandbox.lost) lines.push(`    \u2212 ${loss}`);
   }

@@ -1,6 +1,6 @@
 # Sandy for Claude Code
 
-Sandy runs and tests MCP servers inside a real sandbox. You declare which MCP servers Sandy may start and which of their tools it may call; it refuses everything else, reaches no network beyond the endpoints you list, and writes an audit log of every call. Its reports footnote each claim to the call it came from, and anything it couldn't get is reported as a gap, never filled in.
+Sandy runs and tests MCP servers inside a real sandbox. You declare which MCP servers Sandy may start and which of their tools it may call; it refuses everything else, connects to no endpoint you haven't listed, and keeps an audit log of every call. Local (stdio) MCP servers are separate programs that use the container's network, which in this plugin is Docker's default; `sandy.status` tells you when they have a route out. Its reports footnote each claim to the call it came from, and anything it couldn't get is reported as a gap, never filled in.
 
 Use it to try an MCP server before you trust it, to check what a server's tools really return, or to gather facts from internal systems with a record of where each one came from.
 
@@ -27,7 +27,7 @@ Sandy needs [Docker](https://docs.docker.com/get-docker/). In Claude Code:
 
 - **Runs:** `sandy-docker.sh`, a short shell script in this folder. It checks that Docker is available and starts Sandy's container with `docker run`: `ghcr.io/techeretic/sandy:<version>`, pinned to this plugin's version, running as your user, with only your project folder mounted (at the same path). Sandy refuses to start outside a sandbox.
 - **Downloads:** that image, from GitHub's container registry (`ghcr.io`, served via `pkg-containers.githubusercontent.com`), the first time it starts and after an update. The image is built in this repo's public CI, signed with cosign, and ships an SBOM and build provenance.
-- **Sends:** nothing to the plugin's authors; there is no telemetry. Inside the container Sandy talks only to the MCP servers you declare in `sandy.json`, and only calls their allowlisted tools. Environment variables reach the container only if you name them in `SANDY_PASS_ENV`.
+- **Sends:** nothing to the plugin's authors; there is no telemetry. Inside the container Sandy talks only to the MCP servers you declare in `sandy.json`, and only calls their allowlisted tools. A stdio MCP server you add is its own program with the container's network, so it can make its own connections; add only servers you'd run anyway, or see [the egress guide](https://sandy.prathamesh.dev/guides/mcp-server-docker-egress-allowlist/) to take its network away. Environment variables reach the container only if you name them in `SANDY_PASS_ENV`.
 - **Fetches, only when you say yes:** when you ask Sandy to add an MCP server from a URL, `sandy.import` shows you a confirmation dialog first and fetches that one URL only if you allow it. The fetch is recorded in the audit log, and nothing is added until you've reviewed it.
 - **Writes:** `sandy.json` and related files when you run `sandy.init` or add a server with `sandy.import`, the audit log, and reports, all in your project folder.
 

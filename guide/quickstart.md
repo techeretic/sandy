@@ -80,7 +80,7 @@ And `mcp-servers.json` (a template is in [`config/mcp-servers.json`](../config/m
 
 Notes:
 - `allowed_paths` are your **working roots** — the only files Sandy may touch. Use absolute paths.
-- `allowed_network` are the **only** network endpoints Sandy may reach. Everything else is blocked.
+- `allowed_network` are the **only** network endpoints Sandy may reach. Everything else is blocked. This covers Sandy's own connections; a stdio MCP server is a separate process that uses the sandbox's network, so contain it there (Docker `--network none`). `sandy check` shows which applies on its `stdio:` line.
 - Secrets are **environment references** only (`"${JIRA_TOKEN}"`), never literals. Export the variable before you run.
 
 ## 3. Check
