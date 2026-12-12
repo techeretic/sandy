@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run an MCP server in Docker with an egress allowlist · Sandy</title>
+<meta name="description" content="Limit what an MCP setup can reach over the network: an allowlist of host:port endpoints enforced on every request and every redirect, plus a Docker network that has no route anywhere else.">
+<link rel="canonical" href="https://sandy.prathamesh.dev/guides/mcp-server-docker-egress-allowlist/">
+<link rel="icon" href="/assets/sandy-icon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Run an MCP server in Docker with an egress allowlist">
+<meta property="og:description" content="Only the hosts you list, checked at every redirect, inside a network with no other route out.">
+<meta property="og:url" content="https://sandy.prathamesh.dev/guides/mcp-server-docker-egress-allowlist/">
+<meta property="og:image" content="https://sandy.prathamesh.dev/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101014">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="/"><img src="/assets/sandy-icon.svg" width="30" height="30" alt="">Sandy</a>
+    <ul>
+      <li><a href="/#how">How it works</a></li>
+      <li><a href="/#guides">Guides</a></li>
+      <li><a href="/#install">Install</a></li>
+      <li><a href="https://github.com/techeretic/sandy">GitHub</a></li>
+    </ul>
+  </nav>
+  <p class="crumbs"><a href="/">Sandy</a> / <a href="/#guides">Guides</a></p>
+
+  <article>
+    <p class="kicker">Guide</p>
+    <h1>Run an MCP server in Docker with an egress allowlist</h1>
+    <p class="lede">Your assistant needs to reach one MCP server, say a CRM behind your VPN, and nothing else. This guide sets that up in two layers, and shows what happens when something tries to go further.</p>
+
+    <h2>Two layers, and why you want both</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Layer</th><th>What it controls</th><th>What it can't see</th></tr>
+      <tr><td><strong>Sandy's allowlist</strong><br><code>sandbox.allowed_network</code></td><td>Every connection Sandy opens to an MCP server, including each hop of a redirect. Anything not on the list is refused, and the refusal is logged.</td><td>Connections opened by a <em>stdio</em> MCP server. That server is its own process, so its sockets aren't Sandy's.</td></tr>
+      <tr><td><strong>The container's network</strong><br>Docker <code>--network</code></td><td>Every socket in the container: Sandy, the MCP servers it starts, anything they start.</td><td>Which of the reachable hosts a request should go to, or what's in it.</td></tr>
+    </table></div>
+    <p>The allowlist gives you precise, audited rules about who Sandy talks to. The Docker network gives you a floor that nothing in the container can get under. Each covers the other's blind spot.</p>
+
+    <h2>A. A remote MCP server, and nothing else</h2>
+    <p>Here the MCP server is an HTTP service, reachable as <code>crm.internal:8080</code>. Sandy and the server share an <strong>internal</strong> Docker network, which has no route to the internet.</p>
+
+    <h3>1. The network and the server</h3>
+<pre><span class="p">$ </span>docker network create --internal mcp-net
+<span class="p">$ </span>docker run -d --name crm-mcp --network mcp-net --network-alias crm.internal \
+    your-crm-mcp-image   # your MCP server, listening on :8080/mcp</pre>
+
+    <h3>2. Tell Sandy the one endpoint it may reach</h3>
+    <p>In <code>sandy.json</code>, the sandbox section lists the endpoint as <code>host:port</code>:</p>
+<pre>"sandbox": {
+  "runtime": "docker",
+  "allowed_paths": ["/home/you/crm-reports"],
+  "allowed_network": ["crm.internal:8080"],
+  "max_memory_mb": 2048,
+  "max_cpu_percent": 50
+}</pre>
+    <p>And in <code>mcp-servers.json</code>, the server and the one tool you allow:</p>
+<pre>{
+  "servers": [
+    {
+      "name": "crm",
+      "transport": "http",
+      "url": "http://crm.internal:8080/mcp",
+      "version": "1.0.0",
+      "capabilities": ["read_deals"],
+      "allowed_tools": ["read_deals"]
+    }
+  ]
+}</pre>
+    <p>For a server that needs a token, add <code>"auth": { "type": "bearer", "token": "${CRM_TOKEN}" }</code>. Secrets must be environment references: Sandy refuses a literal token in the file.</p>
+
+    <h3>3. Run Sandy on the same network</h3>
+<pre><span class="p">$ </span>docker run --rm --network mcp-net -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" \
+    ghcr.io/techeretic/sandy:latest sandy check --config sandy.json
+Sandy check
+  sandbox:     docker (declared: docker)
+  egress:      crm.internal:8080
+  capability:  all declared capabilities granted (1 root(s), 1 endpoint(s), 0 subprocess(es))
+  MCP servers:
+    <span class="ok">✓</span> crm — connected
+
+  RESULT: OK</pre>
+    <p>Run a request the same way, with <code>sandy run request.json --config sandy.json</code>, and the answer comes back from the CRM:</p>
+<pre>  claims (1):
+    1. 2 deals closed in EMEA this quarter.  [task=deals, crm/read_deals]</pre>
+
+    <h3>4. What "nothing else" looks like</h3>
+    <p><strong>An endpoint that isn't listed.</strong> Remove <code>crm.internal:8080</code> from <code>allowed_network</code> and Sandy won't start. It names the server and the endpoint, then exits with code <code>3</code> before connecting to anything:</p>
+<pre><span class="no">error: MCP server "crm" targets crm.internal:8080, which is not in sandbox.allowed_network (VPN-02: egress restricted to declared endpoints)</span></pre>
+    <p><strong>A redirect.</strong> If the CRM server answers with a redirect to a host that isn't listed, Sandy refuses that hop and logs it as <code>egress_blocked</code>. A hop to a different origin also drops the request's credentials. (This needs Sandy 0.5.2 or later: earlier versions checked only the first URL, see <a href="https://github.com/techeretic/sandy/security/advisories/GHSA-5h39-33c8-9rgj">GHSA-5h39-33c8-9rgj</a>.)</p>
+    <p><strong>Anything else in the container.</strong> The internal network has no route out, so even code Sandy doesn't control gets nowhere:</p>
+<pre><span class="p">$ </span>docker run --rm --network mcp-net ghcr.io/techeretic/sandy:latest \
+    node -e 'fetch("https://example.com").then(r =&gt; console.log(r.status)).catch(e =&gt; console.log("blocked:", e.cause?.code))'
+<span class="no">blocked: EAI_AGAIN</span></pre>
+
+    <h2>B. A stdio server that shouldn't touch the network</h2>
+    <p>Many MCP servers are local tools, started over stdio, that need no network at all once installed. Sandy's allowlist doesn't cover them, because they're separate processes, so take the network away from the container.</p>
+    <p>One catch: <code>npx -y some-server</code> downloads the package every time it can't find it, which needs the network. Install the package once instead, into your project folder, then point the config at the installed program:</p>
+<pre><span class="p">$ </span>docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" -e HOME="$PWD" \
+    ghcr.io/techeretic/sandy:latest \
+    npm install --prefix mcp-tools --ignore-scripts @modelcontextprotocol/server-everything@2.4.1</pre>
+    <p><code>--ignore-scripts</code> matters: a package's install scripts are untrusted code too, and this keeps them from running. Running the install in a container keeps it away from your own machine.</p>
+<pre>"command": ["/home/you/project/mcp-tools/node_modules/.bin/mcp-server-everything", "stdio"]</pre>
+    <p>Then run Sandy with no network at all:</p>
+<pre><span class="p">$ </span>docker run --rm --network none -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" \
+    ghcr.io/techeretic/sandy:latest sandy run request.json --config sandy.json
+  claims (1):
+    1. Echo: hello from the sandbox  [task=hello, everything/echo]</pre>
+    <p>The server works, and neither it nor anything it starts can open a connection.</p>
+
+    <h2>Limits worth knowing</h2>
+    <ul>
+      <li><strong>Hostnames, not IP addresses.</strong> The allowlist matches the hostname in the URL. If someone who controls your DNS can point <code>crm.internal</code> somewhere else, the allowlist follows it. The internal Docker network limits where that could lead. <a href="https://github.com/techeretic/sandy/blob/master/guide/security.md">The security model</a> covers this.</li>
+      <li><strong>Ports are exact.</strong> <code>crm.internal:8080</code> allows port 8080 only. A bare <code>host</code> allows only the scheme's default port (443 for https).</li>
+      <li><strong>Only http and https.</strong> Any other scheme is refused outright.</li>
+    </ul>
+
+    <div class="cta">
+      <h2>Install Sandy</h2>
+      <p>In Claude Code (needs Docker):</p>
+<pre>/plugin install sandy --marketplace techeretic/sandy
+/sandy:init</pre>
+      <p>Or the CLI: <code>npm install -g @pshetye/sandy</code>. Other MCP clients: <a href="/#install">see the install options</a>.</p>
+    </div>
+
+    <div class="more-guides">
+      <a href="/guides/test-untrusted-mcp-server/">Test an untrusted MCP server safely<span>Allow only the tools you choose, and review the command first.</span></a>
+      <a href="/guides/audit-mcp-tool-calls/">Audit every MCP tool call<span>What's logged, how to read it, and how to check a hash.</span></a>
+    </div>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Sandy · Apache-2.0 · made by <a href="https://prathamesh.dev/">prathamesh.dev</a></span>
+    <span><a href="https://github.com/techeretic/sandy">GitHub</a> · <a href="https://github.com/techeretic/sandy/blob/master/CHANGELOG.md">Changelog</a> · <a href="https://github.com/techeretic/sandy/blob/master/PRIVACY.md">Privacy</a> · <a href="https://github.com/techeretic/sandy/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>

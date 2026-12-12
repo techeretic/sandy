@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit every MCP tool call · Sandy</title>
+<meta name="description" content="Keep a record of every MCP tool call your assistant makes: which server, which tool, a hash of the arguments, the outcome, and every refused call. How to turn it on, read it with jq, and check a hash.">
+<link rel="canonical" href="https://sandy.prathamesh.dev/guides/audit-mcp-tool-calls/">
+<link rel="icon" href="/assets/sandy-icon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Audit every MCP tool call">
+<meta property="og:description" content="Every call, every refusal, every file written: an append-only log you can query with jq.">
+<meta property="og:url" content="https://sandy.prathamesh.dev/guides/audit-mcp-tool-calls/">
+<meta property="og:image" content="https://sandy.prathamesh.dev/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#101014">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="/"><img src="/assets/sandy-icon.svg" width="30" height="30" alt="">Sandy</a>
+    <ul>
+      <li><a href="/#how">How it works</a></li>
+      <li><a href="/#guides">Guides</a></li>
+      <li><a href="/#install">Install</a></li>
+      <li><a href="https://github.com/techeretic/sandy">GitHub</a></li>
+    </ul>
+  </nav>
+  <p class="crumbs"><a href="/">Sandy</a> / <a href="/#guides">Guides</a></p>
+
+  <article>
+    <p class="kicker">Guide</p>
+    <h1>Audit every MCP tool call</h1>
+    <p class="lede">When an assistant pulls data from your systems, someone will eventually ask: what did it call, with what, and when? This guide shows the record Sandy keeps, how to read it, and how to prove a call's arguments without storing them.</p>
+
+    <h2>Turn it on</h2>
+    <p>Give any Sandy command an audit file with <code>--audit</code> (or <code>-o</code>). Sandy appends one JSON object per line, and never rewrites what's already there:</p>
+<pre><span class="p">$ </span>sandy run demo-request.json --config sandy.json --audit audit.jsonl</pre>
+    <p>The same flag works for <code>sandy check</code>, <code>sandy ask</code> and <code>sandy serve</code>, and for <code>sandy-mcp --http</code> when an MCP client connects over HTTP. A running <code>sandy serve</code> also returns the log at <code>GET /audit</code>.</p>
+    <div class="callout"><p><strong>The Claude Code plugin keeps its log in memory for now.</strong> Over stdio, <code>sandy-mcp</code> doesn't write the log to a file yet, so it's gone when the session ends. Writing it to a file is <a href="https://github.com/techeretic/sandy/issues/129">issue #129</a>. Until then, use the CLI or HTTP mode when you need a lasting record.</p></div>
+
+    <h2>What a run records</h2>
+    <p>This is the real log from Sandy's demo request, which asks for one allowed tool, <code>read_deals</code>, and one that isn't allowed, <code>export_all</code>. Six events, in order:</p>
+<pre><span class="p">$ </span>jq -r '.type' audit.jsonl
+session_start
+orchestrator_task     <span class="c"># export_all: refused, never sent</span>
+mcp_call              <span class="c"># read_deals: sent to the server</span>
+orchestrator_task     <span class="c"># read_deals: done</span>
+file_mutation         <span class="c"># the report it wrote</span>
+session_end</pre>
+    <p>Each event has the same envelope: a <code>session</code> id shared by the whole run, a <code>seq</code> number that counts up with no gaps, a timestamp, a <code>type</code> and its <code>data</code>. Here is the call that reached the server:</p>
+<pre>{
+  "session": "f6b33ea6-774f-45a5-8a26-84025928b17e",
+  "seq": 3,
+  "at": "2026-12-12T01:11:14.977Z",
+  "type": "mcp_call",
+  "data": {
+    "server": "demo",
+    "tool": "read_deals",
+    "argsHash": "00145a1d9cb48579f5cd8656869579f7d2bcd11795144de3df3a7a8e35364ffd",
+    "durationMs": 8,
+    "outcome": "ok"
+  }
+}</pre>
+    <p>The arguments themselves aren't there, and neither is the data the server sent back. Only the hash of the arguments is kept.</p>
+
+    <h2>Check a hash</h2>
+    <p>The hash lets you prove what a call was asked without the log holding the value. <code>argsHash</code> is the SHA-256 of the arguments as compact JSON, with object keys in sorted order. To check that this call asked for the EMEA region:</p>
+<pre><span class="p">$ </span>printf '%s' '{"region":"emea"}' | sha256sum
+00145a1d9cb48579f5cd8656869579f7d2bcd11795144de3df3a7a8e35364ffd  -</pre>
+    <p>It matches. With nested arguments, sort the keys at every level and leave out all spaces; <code>jq -cS</code> does both: <code>jq -cS . args.json | tr -d '\n' | sha256sum</code>.</p>
+
+    <h2>Useful questions, answered with jq</h2>
+    <h3>What was refused?</h3>
+<pre><span class="p">$ </span>jq -c 'select(.type == "orchestrator_task" and .data.outcome == "error")
+        | {at, tool: "\(.data.server)/\(.data.tool)", error: .data.error}' audit.jsonl
+{"at":"2026-12-12T01:11:14.969Z","tool":"demo/export_all","error":"tool \"export_all\" is not in the allowlist for server \"demo\""}</pre>
+    <h3>Every call that reached a server</h3>
+<pre><span class="p">$ </span>jq -r 'select(.type == "mcp_call")
+        | [.at, .data.server, .data.tool, .data.outcome, .data.durationMs] | @tsv' audit.jsonl
+2026-12-12T01:11:14.977Z	demo	read_deals	ok	8</pre>
+    <h3>Anything that tried to leave</h3>
+<pre><span class="p">$ </span>jq -c 'select(.type == "egress_blocked")' audit.jsonl</pre>
+    <p>Each <code>egress_blocked</code> event names the URL that was refused and why: a host that isn't on <code>allowed_network</code>, a redirect to one, or a scheme other than http or https.</p>
+
+    <h2>Every event type</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Event</th><th>When it's written</th></tr>
+      <tr><td><code>session_start</code>, <code>session_end</code></td><td>Each run: its goal and number of tasks; then claims, gaps, the report path, and any reason the report wasn't written.</td></tr>
+      <tr><td><code>orchestrator_task</code></td><td>Each gather task, including ones refused before any call.</td></tr>
+      <tr><td><code>mcp_call</code></td><td>Each request that reached an MCP server: server, tool, argument hash, duration, outcome.</td></tr>
+      <tr><td><code>egress_blocked</code></td><td>A connection the network allowlist refused, including a redirect hop.</td></tr>
+      <tr><td><code>file_mutation</code></td><td>Every file written, renamed or deleted inside the sandbox folder, folders created or removed, and undos.</td></tr>
+      <tr><td><code>write_attempt</code></td><td>Each attempt to write back to a system, and whether the approval gate allowed it.</td></tr>
+      <tr><td><code>sandbox_violation</code></td><td>Sandy started in reduced mode, because something the config declares isn't available, such as a missing folder. (A missing sandbox stops Sandy before the log opens, with exit code 4.)</td></tr>
+      <tr><td><code>import_fetch</code>, <code>import_consent</code>, <code>import_staged</code></td><td>Adding an MCP server: the one fetch it may make, your answer in the confirmation dialog, and the staged or applied entry.</td></tr>
+      <tr><td><code>config_reload</code></td><td>The plugin picking up a changed config (file hashes only).</td></tr>
+      <tr><td><code>model_invocation</code></td><td>Each call to the model: provider, token counts, duration.</td></tr>
+      <tr><td><code>template_run</code></td><td>A saved request re-run by name, and the job it produced.</td></tr>
+      <tr><td><code>mcp_ingress</code></td><td>Over HTTP, each request to Sandy's own MCP endpoint: method, origin, status. Never bodies.</td></tr>
+      <tr><td><code>standalone_parse</code>, <code>_plan</code>, <code>_replan</code>, <code>_narrate</code></td><td>The steps of the local model's loop, in standalone mode.</td></tr>
+    </table></div>
+
+    <h2>What is never logged</h2>
+    <ul>
+      <li><strong>Call arguments.</strong> Only their hash.</li>
+      <li><strong>What a server returns.</strong> The data stays in the report, inside your sandbox folder.</li>
+      <li><strong>Secrets.</strong> Tokens are environment references that Sandy resolves at the moment of use and never stores.</li>
+    </ul>
+    <p>One setting adds content: <code>policy.audit_payload_logging: true</code> stores the local model's prompt and completion with each <code>model_invocation</code>, in standalone mode. Those can quote data your servers returned, so treat a log with it turned on like that data.</p>
+
+    <div class="cta">
+      <h2>Install Sandy</h2>
+      <p>The CLI, for runs with a lasting audit log (needs Node 22 and a sandbox):</p>
+<pre>npm install -g @pshetye/sandy</pre>
+      <p>Or in Claude Code: <code>/plugin install sandy --marketplace techeretic/sandy</code>. Other MCP clients: <a href="/#install">see the install options</a>.</p>
+    </div>
+
+    <div class="more-guides">
+      <a href="/guides/test-untrusted-mcp-server/">Test an untrusted MCP server safely<span>Allow only the tools you choose, and review the command first.</span></a>
+      <a href="/guides/mcp-server-docker-egress-allowlist/">Run an MCP server in Docker with an egress allowlist<span>Only the hosts you list, checked at every redirect.</span></a>
+    </div>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Sandy · Apache-2.0 · made by <a href="https://prathamesh.dev/">prathamesh.dev</a></span>
+    <span><a href="https://github.com/techeretic/sandy">GitHub</a> · <a href="https://github.com/techeretic/sandy/blob/master/CHANGELOG.md">Changelog</a> · <a href="https://github.com/techeretic/sandy/blob/master/PRIVACY.md">Privacy</a> · <a href="https://github.com/techeretic/sandy/issues">Issues</a></span>
+  </div>
+</footer>
+</body>
+</html>
