@@ -124,7 +124,7 @@ Sandy run
     <p><code>echo</code> ran. <code>get-env</code> was refused <em>before</em> any request reached the server, so the server never had the chance to answer. The refusal shows up as a named gap in the report, and as an entry in <code>audit.jsonl</code>.</p>
 
     <h2>5. See what happened</h2>
-    <p>The audit log has one JSON line per event: the call that ran, the call that was refused, and the report it wrote. Arguments are stored as a SHA-256 hash, never their values. <a href="/guides/audit-mcp-tool-calls/">Auditing every MCP tool call</a> shows how to read it.</p>
+    <p>The audit log has one JSON line per event: the call that ran, the call that was refused, and the report it wrote. Arguments are stored as a hash keyed with your project's secret audit key, never their values, so nobody without the key can test guesses against them. <a href="/guides/audit-mcp-tool-calls/">Auditing every MCP tool call</a> shows how to read it.</p>
 
     <h2>Doing the same in Claude Code</h2>
     <p>With the <a href="/#install">Sandy plugin</a> installed, ask Claude for it in plain words, for example: <em>"Add the MCP server in everything.json to Sandy, allowing only echo."</em> Claude uses the <code>sandy.import</code> tool:</p>

@@ -10,6 +10,7 @@ import * as client from "../src/client.js";
 import { McpClientManager, NetworkGuard, SecretResolver } from "../src/index.js";
 import { makeInMemoryServer, instantRetry, serverConfig } from "./helpers/mcp.js";
 
+const KEY = "0123456789abcdef".repeat(4);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sdkDist = path.join(root, "node_modules/@modelcontextprotocol/sdk/dist/esm");
 
@@ -101,6 +102,7 @@ describe("SandyMcpClient", () => {
       transport: () => a.transport,
       retry: instantRetry,
       audit: { record: (e) => entries.push(e) },
+      argsHasher: client.createArgsHasher(KEY),
     });
     try {
       await c.connect();
@@ -111,7 +113,7 @@ describe("SandyMcpClient", () => {
       await expect(c.callTool("drop")).rejects.toMatchObject({ reason: "tool-not-allowed" });
       expect(a.calls.get("drop")).toBeUndefined();
       expect(entries).toHaveLength(1);
-      expect(entries[0]!.argsHash).toBe(await client.hashArgs({ secret: "hunter2" }));
+      expect(entries[0]!.argsHash).toBe(await client.hashArgs({ secret: "hunter2" }, KEY));
       expect(JSON.stringify(entries)).not.toContain("hunter2");
     } finally {
       await c.close();
@@ -119,10 +121,37 @@ describe("SandyMcpClient", () => {
     }
   });
 
-  it("hashArgs is canonical (key order does not matter) and matches sha256 of the canonical form", async () => {
+  it("hashArgs is canonical (key order does not matter) and is HMAC-SHA256 of the canonical form under the key (#136)", async () => {
+    const { createHash, createHmac } = await import("node:crypto");
+    expect(await client.hashArgs({ b: 1, a: [2, { d: 3, c: 4 }] }, KEY)).toBe(await client.hashArgs({ a: [2, { c: 4, d: 3 }], b: 1 }, KEY));
+    const hash = await client.hashArgs({ b: 1, a: 2 }, KEY);
+    // What `openssl dgst -sha256 -hmac "$(cat .sandy-audit-key)"` prints for the canonical form.
+    expect(hash).toBe(createHmac("sha256", KEY).update('{"a":2,"b":1}').digest("hex"));
+    // Not the plain sha256 that anyone could rebuild from a guess.
+    expect(hash).not.toBe(createHash("sha256").update('{"a":2,"b":1}').digest("hex"));
+    // A different key gives a different hash.
+    expect(await client.hashArgs({ b: 1, a: 2 }, client.randomAuditKey())).not.toBe(hash);
+    await expect(client.hashArgs({ a: 1 }, "not-a-key")).rejects.toThrow(/64 lowercase hex/);
+  });
+
+  it("without a hasher, a client hashes with its own random key: unguessable, and different from another client's (#136)", async () => {
     const { createHash } = await import("node:crypto");
-    expect(await client.hashArgs({ b: 1, a: [2, { d: 3, c: 4 }] })).toBe(await client.hashArgs({ a: [2, { c: 4, d: 3 }], b: 1 }));
-    expect(await client.hashArgs({ b: 1, a: 2 })).toBe(createHash("sha256").update('{"a":2,"b":1}').digest("hex"));
+    const hashes: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const a = await makeInMemoryServer("a", [{ name: "read" }]);
+      const entries: client.McpCallRecord[] = [];
+      const c = new client.SandyMcpClient({ server: { name: "a", allowedTools: ["read"] }, transport: () => a.transport, retry: instantRetry, audit: { record: (e) => entries.push(e) } });
+      try {
+        await c.connect();
+        await c.callTool("read", { region: "emea" });
+        hashes.push(entries[0]!.argsHash);
+      } finally {
+        await c.close();
+        await a.close();
+      }
+    }
+    expect(hashes[0]).not.toBe(createHash("sha256").update('{"region":"emea"}').digest("hex"));
+    expect(hashes[0]).not.toBe(hashes[1]);
   });
 
   it('"all" is an explicit caller choice: every tool callable, health counts the server\'s tools', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "sandy",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no connections to endpoints you haven't declared, and an audit log of every call. Sandy runs in Docker and footnotes every claim in its reports to the call it came from.",
   "author": {
     "name": "techeretic",

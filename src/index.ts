@@ -63,6 +63,7 @@ export {
   type HealthSummary,
 } from "./mcp/manager.js";
 export { createTransport, guardedFetch } from "./mcp/transports.js";
+export { createArgsHasher, randomAuditKey, auditKeyId, ARGS_HASH_ALG, type ArgsHasher } from "./audit/args-hash.js";
 export { SandyMcpClient, CLIENT_INFO, MAX_PAGES, hashArgs, type McpClientTarget, type McpLogEntry, type McpRequestOptions, type SandyMcpClientOptions } from "./mcp/client.js";
 export { createHttpTransport, egressCheckedFetch, type EgressGuard, type HttpAuth, type HttpTransportOptions, type SecretSource } from "./mcp/http.js";
 export { tapTransport, type McpMessageDirection, type McpMessageHook } from "./mcp/tap.js";

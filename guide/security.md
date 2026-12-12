@@ -76,20 +76,21 @@ Event types:
 
 | Type | Records |
 |------|---------|
-| `mcp_call` | Every MCP call — server, tool, **args hash** (not args), duration, outcome. |
+| `mcp_call` | Every MCP call — server, tool, **args hash** (keyed, not args), duration, outcome. |
 | `file_mutation` | File ops — op, path, outcome, dry-run flag; undos are journaled too. |
 | `model_invocation` | Every model call — provider, model, token counts, duration, outcome. |
 | `orchestrator_task` | Task-level orchestration outcomes. |
 | `write_attempt` | Every write attempt + the gate's decision (incl. approver). |
 | `egress_blocked` | A refused network dial (the NetworkGuard's denials). |
 | `sandbox_violation` | A boundary violation. |
-| `session_start` / `session_end` | The session lifecycle. |
+| `audit_key` | Each session: the argument hash's algorithm (`hmac-sha256`), the key's public `keyId`, the key file and whether it was just created. Never the key. |
+| `session_start` / `session_end` | The session lifecycle (`session_start` names the hash key's `keyId`). |
 | `standalone_parse` / `standalone_plan` / `standalone_narrate` / `standalone_replan` | The autonomous loop's decisions (plan source, attempts, narrative, re-plan outcome). |
 | `template_run` | A run resolved from a saved template. |
 | `import_fetch` | An `sandy import` fetch — the URL, the content hash, and the byte count (the one-shot dial). |
 | `import_staged` | An `sandy import` staging/apply — the staged path, the hash, the servers, and whether `--apply` promoted it. |
 
-**MCP call arguments are always logged by hash, never by value** (AU-02), and the data a call returns is never logged. `policy.audit_payload_logging: true` adds only the local model's prompt and completion to its `model_invocation` events (standalone mode); those can quote retrieved data. The log is the forensic record: it is what answers "what did it call, with what, when, and what did it change?" The `GET /audit` endpoint and `GET /jobs/:id` expose the **transcript** export.
+**MCP call arguments are always logged by hash, never by value** (AU-02), and the data a call returns is never logged. The hash is an **HMAC-SHA256 keyed with the project's audit key** (`policy.audit_key_file`, default `.sandy-audit-key` next to `sandy.json`, created on first run with mode 0600, and added to `.gitignore` by `sandy init`). A plain hash of `{"region":"emea"}` is the same for everyone, so short or predictable arguments could be recovered by hashing guesses; without the key that isn't possible, and with it the owner can still check a call (`openssl dgst -sha256 -hmac "$(cat .sandy-audit-key)"`). Reports carry the same keyed hash in their provenance. Keep the key private and the log and reports can be shared. A key Sandy can't save (a read-only folder) is used for that session only, and the `audit_key` event says so. Versions before 0.6.0 used a plain SHA-256 (#136). `policy.audit_payload_logging: true` adds only the local model's prompt and completion to its `model_invocation` events (standalone mode); those can quote retrieved data. The log is the forensic record: it is what answers "what did it call, with what, when, and what did it change?" The `GET /audit` endpoint and `GET /jobs/:id` expose the **transcript** export.
 
 ## Threat model notes
 

@@ -60,6 +60,7 @@ export class McpClientManager {
       retry: resolveRetryPolicy(options.retry),
       requestTimeoutMs: options.requestTimeoutMs ?? 30_000,
       audit: options.audit ?? new NullAuditSink(),
+      ...(options.argsHasher ? { argsHasher: options.argsHasher } : {}),
       ...(options.onMessage ? { onMessage: options.onMessage } : {}),
     };
     this.transportFactory = options.transportFactory;

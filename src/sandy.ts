@@ -1,3 +1,5 @@
+import { ARGS_HASH_ALG, auditKeyId, createArgsHasher, randomAuditKey } from "./audit/args-hash.js";
+import { DEFAULT_AUDIT_KEY_FILE, loadOrCreateAuditKey, type LoadedAuditKey } from "./audit/audit-key.js";
 import { cpus } from "node:os";
 import path from "node:path";
 import {
@@ -57,6 +59,11 @@ export interface SandyDeps {
    * If omitted, an in-memory logger is used (no disk side effect).
    */
   auditFile?: string;
+  /**
+   * The audit key (64 hex characters) for argument hashes (issue #136).
+   * Default: read from, or created at, policy.audit_key_file.
+   */
+  auditKey?: string;
   /**
    * Audit payload logging opt-in (AU-02). Defaults to the value in config
    * policy.audit_payload_logging.
@@ -220,6 +227,42 @@ async function configuredAuditFile(
 }
 
 /**
+ * The project's audit key (issue #136): `policy.audit_key_file`, default
+ * `.sandy-audit-key` next to sandy.json, confined to sandbox.allowed_paths like
+ * the audit log. A declared path outside them refuses to start; the default
+ * path outside them falls back to a key for this session only.
+ */
+async function configuredAuditKey(
+  loaded: Awaited<ReturnType<typeof loadSandyConfig>>,
+  enforcer: SandboxEnforcer,
+): Promise<LoadedAuditKey> {
+  const declared = loaded.config.policy.audit_key_file;
+  const relative = declared ?? DEFAULT_AUDIT_KEY_FILE;
+  const lexical = path.isAbsolute(relative) ? relative : path.resolve(loaded.configDir, relative);
+  let file: string;
+  try {
+    file = await enforcer.paths.resolve(lexical);
+  } catch (err) {
+    if (!(err instanceof SandboxViolationError)) throw err;
+    if (declared !== undefined) {
+      throw new ConfigError(
+        `policy.audit_key_file "${declared}" must be inside sandbox.allowed_paths (${err.message}). Refusing to start (fail-closed).`,
+      );
+    }
+    return {
+      key: randomAuditKey(),
+      created: true,
+      note: `${lexical} is outside sandbox.allowed_paths; this session's argument hashes can't be checked later`,
+    };
+  }
+  try {
+    return await loadOrCreateAuditKey(file);
+  } catch (err) {
+    throw new ConfigError(`${(err as Error).message} Refusing to start (fail-closed).`);
+  }
+}
+
+/**
  * Compose the modules into a runnable Sandy (the startup sequence).
  *
  * Fail-closed contract:
@@ -257,6 +300,23 @@ export async function createSandy(deps: SandyDeps): Promise<Sandy> {
       lost: enforcer.report.lost.map((l: CapabilityLoss) => `${l.area}: ${l.detail}`),
     });
   }
+
+  // 3a. Argument hashes are keyed (issue #136): a plain hash of a call's
+  //     arguments could be rebuilt from a guess by anyone holding the log or
+  //     a report. The key stays in its own file, never in the log.
+  const auditKey: LoadedAuditKey =
+    deps.auditKey !== undefined
+      ? { key: deps.auditKey, created: false }
+      : await configuredAuditKey(loaded, enforcer);
+  const argsHasher = createArgsHasher(auditKey.key);
+  const argsHashKeyId = auditKey.note === undefined ? await auditKeyId(auditKey.key) : undefined;
+  audit.append("audit_key", {
+    alg: ARGS_HASH_ALG,
+    keyId: argsHashKeyId ?? "session-only",
+    ...(auditKey.file ? { file: path.relative(loaded.configDir, auditKey.file) || auditKey.file } : {}),
+    created: auditKey.created,
+    ...(auditKey.note ? { note: auditKey.note } : {}),
+  });
 
   const mcpSink = mcpAuditSink(audit);
   const fileSink = fileAuditSink(audit);
@@ -307,6 +367,7 @@ export async function createSandy(deps: SandyDeps): Promise<Sandy> {
     retry: deps.retry,
     requestTimeoutMs: deps.requestTimeoutMs,
     audit: mcpSink,
+    argsHasher,
     transportFactory: deps.transportFactory,
   });
   const connectResult = await manager.connectAll();
@@ -344,6 +405,8 @@ export async function createSandy(deps: SandyDeps): Promise<Sandy> {
     concurrency: deps.concurrency ?? preferences?.max_concurrent_mcp_calls,
     onProgress: deps.onProgress,
     writeGate,
+    argsHasher,
+    argsHashKeyId,
   });
 
   // 7. Autonomous loop (Phase 2, design §2.1). The legal tool catalog is the

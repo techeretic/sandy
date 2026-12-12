@@ -16,7 +16,7 @@ export interface HealthState {
 export interface McpCallRecord {
   server: string;
   tool: string;
-  /** sha256 of the canonicalized arguments — args themselves are never logged (AU-02). */
+  /** HMAC-SHA256 of the canonicalized arguments, keyed with the audit key (issue #136); args themselves are never logged (AU-02). */
   argsHash: string;
   at: string;
   durationMs: number;
@@ -79,6 +79,8 @@ export interface McpClientOptions {
   requestTimeoutMs?: number;
   /** Audit sink. Default: discard. */
   audit?: McpAuditSink;
+  /** Keyed hash of a call's arguments (issue #136). Default: a random key per client. */
+  argsHasher?: import("../audit/args-hash.js").ArgsHasher;
   /** Injectable for tests: build a transport without touching the network. */
   transportFactory?: TransportFactory;
   /**

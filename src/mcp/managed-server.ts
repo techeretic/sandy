@@ -1,3 +1,4 @@
+import type { ArgsHasher } from "../audit/args-hash.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServer } from "../config/schema.js";
 import type { SecretResolver } from "../config/loader.js";
@@ -13,6 +14,8 @@ export interface ManagedServerOptions {
   retry: RetryPolicy;
   requestTimeoutMs: number;
   audit: McpAuditSink;
+  /** Keyed hash of a call's arguments for the audit sink (issue #136). */
+  argsHasher?: ArgsHasher;
   /** Injectable for tests: build a transport without touching the network. */
   transportFactory?: (server: McpServer, resolver: SecretResolver) => Transport;
   /** Optional observer for every raw JSON-RPC message (see `tapTransport`). */
@@ -46,6 +49,7 @@ export class ManagedServer {
       retry: options.retry,
       requestTimeoutMs: options.requestTimeoutMs,
       audit: options.audit,
+      ...(options.argsHasher ? { argsHasher: options.argsHasher } : {}),
       ...(options.onMessage ? { onMessage: options.onMessage } : {}),
       // A stdio server that died at startup usually said why on stderr (e.g.
       // an EROFS/ENOENT from a read-only boundary): without it the operator

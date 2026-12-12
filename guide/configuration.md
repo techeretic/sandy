@@ -50,6 +50,7 @@ A complete annotated example is in [`config/sandy.json`](../config/sandy.json) a
 | `undo_depth` | int ≥ 0 | `0` | How many file mutations are undoable within a session. |
 | `dry_run_default` | bool | `false` | Whether file ops default to plan-only. |
 | `audit_file` | string | unset | Where the JSONL audit log is written, relative to `sandy.json`'s folder; it must be inside `sandbox.allowed_paths`. `sandy init` sets `./audit.jsonl`. Unset: the log is kept in memory only. An explicit `--audit`/`-o` wins. Applies to every mode, including the plugin. |
+| `audit_key_file` | string | `./.sandy-audit-key` | The secret key for argument hashes in the audit log and reports (HMAC-SHA256, #136), relative to `sandy.json`'s folder and inside `sandbox.allowed_paths`. Created on first run (mode 0600) if missing; a damaged key file refuses to start rather than being replaced. Keep it private: with it, anyone holding a log or report can test guesses against the hashes. `sandy init` sets it and adds it to `.gitignore`. |
 | `audit_payload_logging` | bool | `false` | Add the local model's prompt and completion to its `model_invocation` audit events (standalone mode). MCP call arguments are always logged by hash, and returned data is never logged, either way. |
 | `ignore_patterns` | string[] | `[]` | Glob patterns excluded from file operations (e.g. `*.env`). |
 | `approval_ttl_seconds` | int 1–86400 | `1800` | How long a write approval is valid (see [Security model → Write-back](security.md#write-back-q6)). |

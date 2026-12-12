@@ -8,6 +8,7 @@ import {
   type OrchestratorOptions,
 } from "./orchestrator.js";
 import type { WriteApprovalGate } from "./write-gate.js";
+import type { ArgsHasher } from "../audit/args-hash.js";
 
 export interface OrchestratorFactoryOptions {
   manager: McpClientManager;
@@ -25,6 +26,9 @@ export interface OrchestratorFactoryOptions {
    * inside the Orchestrator when omitted (refuse all writes, fail closed).
    */
   writeGate?: WriteApprovalGate;
+  /** Keyed argument hasher and its key's public id (issue #136). */
+  argsHasher?: ArgsHasher;
+  argsHashKeyId?: string;
 }
 
 /**
@@ -33,7 +37,7 @@ export interface OrchestratorFactoryOptions {
  * report writer (RG-02/RG-03).
  */
 export function createOrchestrator(options: OrchestratorFactoryOptions): Orchestrator {
-  const { manager, audit, files, reportDir, reportFormat, concurrency, onProgress, writeGate } = options;
+  const { manager, audit, files, reportDir, reportFormat, concurrency, onProgress, writeGate, argsHasher, argsHashKeyId } = options;
   return new Orchestrator({
     manager,
     audit,
@@ -41,6 +45,8 @@ export function createOrchestrator(options: OrchestratorFactoryOptions): Orchest
     onProgress,
     reportFormat,
     writeGate,
+    ...(argsHasher ? { argsHasher } : {}),
+    ...(argsHashKeyId ? { argsHashKeyId } : {}),
     writeReport: async (content, file) => {
       const target = path.join(reportDir, file);
       // The File Manager confines the path and applies policy; report writes

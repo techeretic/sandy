@@ -11,7 +11,7 @@
 #                   container, e.g. the tokens your mcp-servers.json references
 set -eu
 
-VERSION=0.5.4
+VERSION=0.6.0
 IMAGE="${SANDY_IMAGE:-ghcr.io/techeretic/sandy:${VERSION}}"
 DIR="${CLAUDE_PROJECT_DIR:-$(pwd -P)}"
 CONFIG="${SANDY_CONFIG:-sandy.json}"

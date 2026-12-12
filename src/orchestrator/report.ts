@@ -172,7 +172,7 @@ export function renderMarkdownReport(input: RenderReportInput): string {
   } else {
     lines.push("Every claim above references one of these source calls:");
     lines.push("");
-    lines.push("| Ref | Server | Tool | Args (sha256) | At |");
+    lines.push("| Ref | Server | Tool | Args (HMAC-SHA256) | At |");
     lines.push("|-----|--------|------|---------------|----|");
     for (const claim of input.claims) {
       lines.push(
@@ -184,7 +184,7 @@ export function renderMarkdownReport(input: RenderReportInput): string {
     lines.push("");
     for (const claim of input.claims) {
       lines.push(
-        `[^${claim.ref}]: \`${claim.source.server}/${claim.source.tool}\` · args sha256 \`${claim.source.argsHash}\` · ${claim.source.at}`,
+        `[^${claim.ref}]: \`${claim.source.server}/${claim.source.tool}\` · args HMAC-SHA256 \`${claim.source.argsHash}\` · ${claim.source.at}`,
       );
     }
   }
@@ -290,7 +290,7 @@ export function renderHtmlReport(input: RenderReportInput): string {
   } else {
     out.push("<p>Every claim above references one of these source calls:</p>");
     out.push("<table>");
-    out.push("<thead><tr><th>Ref</th><th>Server</th><th>Tool</th><th>Args (sha256)</th><th>At</th></tr></thead>");
+    out.push("<thead><tr><th>Ref</th><th>Server</th><th>Tool</th><th>Args (HMAC-SHA256)</th><th>At</th></tr></thead>");
     out.push("<tbody>");
     for (const claim of input.claims) {
       out.push(
