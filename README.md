@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="https://sandy.prathamesh.dev/">Website</a> ·
   <a href="https://prathamesh.dev/2026/09/01/sandy-sandboxable-ai-assistant/">Why I built it</a> ·
   <a href="https://prathamesh.dev/2026/09/26/sandboxed-ai-1918-flu-sandbox-bug/">The bug a field test found</a> ·
   <a href="https://prathamesh.dev/projects/#sandy">Project page</a> ·
