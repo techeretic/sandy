@@ -72,7 +72,9 @@ describe("setup mode (no sandy.json)", () => {
     const init = json(await client.callTool({ name: "sandy.init", arguments: {} }));
     expect(init.configured).toBe(true);
     expect(init.written.map((f: string) => path.basename(f))).toEqual(["sandy.json", "mcp-servers.json", "demo-request.json"]);
-    expect((await readdir(dir)).sort()).toEqual(["demo-request.json", "mcp-servers.json", "sandy.json"]);
+    // Plus the session's audit log, its audit key (#136), and a .gitignore that keeps the key out of git.
+    expect((await readdir(dir)).sort()).toEqual([".gitignore", ".sandy-audit-key", "audit.jsonl", "demo-request.json", "mcp-servers.json", "sandy.json"]);
+    expect(await readFile(path.join(dir, ".gitignore"), "utf8")).toContain("/.sandy-audit-key");
 
     const tools = await toolNames(client);
     expect(tools).toContain("sandy.gather");

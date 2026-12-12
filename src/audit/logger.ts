@@ -46,7 +46,10 @@ export type AuditEventType =
   // Plugin mode (issue #98): the config changed on disk and the session was
   // composed again from it (or the new config was refused and the previous
   // one kept). Records the file hashes, never their contents.
-  | "config_reload";
+  | "config_reload"
+  // Issue #136: which key the session's argument hashes are made with (its
+  // public id, never the key), and whether it could be saved for later checks.
+  | "audit_key";
 
 export interface AuditEvent {
   /**

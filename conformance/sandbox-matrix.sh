@@ -82,6 +82,8 @@ rm -rf "$WS_DOCKER" "$WS_FJ"
 # signature here, so a downstream CI job can download both and prove they are
 # identical. On a local all-in-one run the in-script cross-check is authoritative.
 SIGDIR="${SANDY_SIG_DIR:-/tmp/sandy-matrix-sigs}"
+# A fixed, public test key for argument hashes (#136); never use it for real.
+CONFORMANCE_AUDIT_KEY="00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 cleanup() {
   docker network rm "sandy-matrix-net" >/dev/null 2>&1 || true
   rm -rf "$OUT" "$WS_DOCKER" "$WS_FJ"
@@ -127,6 +129,11 @@ write_workspace() {
     runfile="request.json"
   fi
   mkdir -p "$ws/reports"
+  # Argument hashes are keyed with the project's audit key (#136). Every
+  # boundary gets the same fixed test key, so its argsHash must come out the
+  # same everywhere (a fresh random key per run would differ by design).
+  printf '%s\n' "$CONFORMANCE_AUDIT_KEY" > "$ws/.sandy-audit-key"
+  chmod 600 "$ws/.sandy-audit-key"
   cat > "$ws/mcp-servers.json" <<JSON
 { "servers": [ { "name": "crm", "transport": "stdio",
   "command": ["node", "${fixture}"],

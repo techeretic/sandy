@@ -21,9 +21,12 @@ import {
 import { McpCallError, NullAuditSink, type HealthState, type McpAuditSink, type RetryPolicy } from "./types.js";
 import { resolveRetryPolicy, withRetry } from "./retry.js";
 import { tapTransport, type McpMessageHook } from "./tap.js";
+import { createArgsHasher, randomAuditKey, type ArgsHasher } from "../audit/args-hash.js";
+
+export { hashArgs, createArgsHasher, randomAuditKey, auditKeyId, ARGS_HASH_ALG, type ArgsHasher } from "../audit/args-hash.js";
 
 /** Sandy's client identity on the wire. */
-export const CLIENT_INFO = { name: "sandy", version: "0.5.4" } as const;
+export const CLIENT_INFO = { name: "sandy", version: "0.6.0" } as const;
 
 /** What the client needs to know about the server it talks to. */
 export interface McpClientTarget {
@@ -73,6 +76,12 @@ export interface SandyMcpClientOptions {
   requestTimeoutMs?: number;
   /** Audit sink for calls (args by hash only). Default: discard. */
   audit?: McpAuditSink;
+  /**
+   * Hashes a call's arguments for the audit sink: an HMAC keyed with a secret
+   * (issue #136), e.g. `createArgsHasher(key)`. Default: a random key for this
+   * client alone, so its hashes can't be guessed but can't be checked later.
+   */
+  argsHasher?: ArgsHasher;
   /** Optional observer for every raw JSON-RPC message (see `tapTransport`). */
   onMessage?: McpMessageHook;
   /**
@@ -112,20 +121,6 @@ function swallow<A extends unknown[]>(fn: ((...args: A) => void) | undefined): (
       // A caller's observer must not break the connection.
     }
   };
-}
-
-function canonicalize(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
-  const keys = Object.keys(value as Record<string, unknown>).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize((value as Record<string, unknown>)[k])}`).join(",")}}`;
-}
-
-/** sha256 (hex) of the canonicalized arguments, via Web Crypto (Node 22 + browsers). */
-export async function hashArgs(args: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(canonicalize(args));
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** Extract a short human-readable message from a failed tool result. */
@@ -168,6 +163,7 @@ export class SandyMcpClient {
   protected readonly retry: RetryPolicy;
   protected readonly timeoutMs: number;
   protected readonly audit: McpAuditSink;
+  protected readonly argsHasher: ArgsHasher;
   protected client: Client | null = null;
   private transport: Transport | null = null;
   private reinit: Promise<void> | null = null;
@@ -180,6 +176,7 @@ export class SandyMcpClient {
     this.retry = resolveRetryPolicy(options.retry);
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
     this.audit = options.audit ?? new NullAuditSink();
+    this.argsHasher = options.argsHasher ?? createArgsHasher(randomAuditKey());
   }
 
   /** Is `tool` callable under the allowlist? */
@@ -399,7 +396,7 @@ export class SandyMcpClient {
     signal?: AbortSignal,
   ): Promise<T> {
     this.requireClient(label);
-    const argsHash = await hashArgs(args);
+    const argsHash = await this.argsHasher(args);
     const record = (outcome: "ok" | "error", durationMs: number, error?: string): void => {
       this.audit.record({ server: this.name, tool: label, argsHash, at: new Date().toISOString(), durationMs, outcome, error });
     };

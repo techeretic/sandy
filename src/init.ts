@@ -5,7 +5,8 @@
 // one refused call), so `sandy check` then `sandy run demo-request.json` work
 // offline on a fresh install. Nothing is ever overwritten: if any target
 // exists, nothing is written.
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { DEFAULT_AUDIT_KEY_FILE } from "./audit/audit-key.js";
 import path from "node:path";
 import { SANDBOX_RUNTIMES, type SandboxRuntime } from "./config/schema.js";
 import { detectRuntime } from "./sandbox/detect.js";
@@ -30,6 +31,33 @@ export interface InitResult {
   /** How the runtime was chosen. */
   runtimeSource: "flag" | "detected" | "default";
   workingRoot: string;
+  /**
+   * The audit key file (issue #136) was added to .gitignore ("created" or
+   * "updated"), or it was already listed ("unchanged").
+   */
+  gitignore: "created" | "updated" | "unchanged";
+}
+
+/**
+ * Keep the audit key out of git (issue #136): with the key, anyone holding the
+ * audit log or a report can check argument guesses against its hashes.
+ */
+async function ignoreAuditKey(dir: string): Promise<InitResult["gitignore"]> {
+  const file = path.join(dir, ".gitignore");
+  const entry = `/${DEFAULT_AUDIT_KEY_FILE}`;
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    await writeFile(file, `# Sandy's audit key: keeps argument hashes in the audit log and reports from being guessed\n${entry}\n`, { flag: "wx" });
+    return "created";
+  }
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  if (lines.includes(entry) || lines.includes(DEFAULT_AUDIT_KEY_FILE)) return "unchanged";
+  const sep = text.length === 0 || text.endsWith("\n") ? "" : "\n";
+  await appendFile(file, `${sep}# Sandy's audit key: keeps argument hashes in the audit log and reports from being guessed\n${entry}\n`);
+  return "updated";
 }
 
 async function exists(p: string): Promise<boolean> {
@@ -87,6 +115,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
       confirmation_required: ["delete", "overwrite"],
       audit_payload_logging: false,
       audit_file: "./audit.jsonl",
+      audit_key_file: `./${DEFAULT_AUDIT_KEY_FILE}`,
       ignore_patterns: ["node_modules/", ".git/", "*.env"],
     },
     preferences: { default_report_format: "markdown" },
@@ -120,5 +149,6 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx" });
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
   await writeFile(requestPath, `${JSON.stringify(request, null, 2)}\n`, { flag: "wx" });
-  return { written: targets, runtime, runtimeSource, workingRoot: dir };
+  const gitignore = await ignoreAuditKey(dir);
+  return { written: targets, runtime, runtimeSource, workingRoot: dir, gitignore };
 }

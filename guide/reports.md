@@ -56,10 +56,12 @@ _The following sources did not contribute data. These holes are reported explici
 
 Every claim above references one of these source calls:
 
-| Ref | Server | Tool | Args (sha256) | At |
+| Ref | Server | Tool | Args (HMAC-SHA256) | At |
 |-----|--------|------|---------------|----|
 | [1] | `jira` | `read_sprints` | `9f2c…e1` | 2026-08-29T09:00:00.000Z |
 ```
+
+The args hash is an HMAC-SHA256 of the call's canonical arguments, keyed with the project's audit key (`policy.audit_key_file`), the same value as the audit log's `argsHash`. Without the key nobody can test guesses against it, so a report can be shared; with it you can check what a call was asked. See [Security → Audit](security.md).
 
 ### Model narrative (clearly labeled)
 

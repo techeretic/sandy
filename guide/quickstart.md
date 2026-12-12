@@ -55,11 +55,14 @@ Create `sandy.json` (a template is in [`config/sandy.json`](../config/sandy.json
     "dry_run_default": false,
     "audit_payload_logging": false,
     "audit_file": "./audit.jsonl",
+    "audit_key_file": "./.sandy-audit-key",
     "ignore_patterns": ["node_modules/", ".git/", "*.env"]
   },
   "preferences": { "default_report_format": "markdown" }
 }
 ```
+
+Sandy creates `.sandy-audit-key` on its first run. It keys the argument hashes in the audit log and in reports, so keep it private and out of git (`sandy init` adds it to `.gitignore`).
 
 And `mcp-servers.json` (a template is in [`config/mcp-servers.json`](../config/mcp-servers.json)):
 

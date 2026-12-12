@@ -152,7 +152,7 @@ function heading(level: 1 | 2 | 3, text: string): string {
 
 /** The provenance table: one row per claim (ref, server, tool, args hash, time). */
 function provenanceTable(claims: Claim[]): string {
-  const header = ["Ref", "Server", "Tool", "Args (sha256)", "At"];
+  const header = ["Ref", "Server", "Tool", "Args (HMAC-SHA256)", "At"];
   const rows: string[][] = [header];
   for (const claim of claims) {
     rows.push([

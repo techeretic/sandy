@@ -35,7 +35,7 @@
   <article>
     <p class="kicker">Guide</p>
     <h1>Audit every MCP tool call</h1>
-    <p class="lede">When an assistant pulls data from your systems, someone will eventually ask: what did it call, with what, and when? This guide shows the record Sandy keeps, how to read it, and how to prove a call's arguments without storing them.</p>
+    <p class="lede">When an assistant pulls data from your systems, someone will eventually ask: what did it call, with what, and when? This guide shows the record Sandy keeps, how to read it, and how to prove a call's arguments without the log holding them.</p>
 
     <h2>Turn it on</h2>
     <p>Give any Sandy command an audit file with <code>--audit</code> (or <code>-o</code>). Sandy appends one JSON object per line, and never rewrites what's already there:</p>
@@ -45,13 +45,15 @@
     <p>The plugin writes its log to the file <code>policy.audit_file</code> names in <code>sandy.json</code>. A project set up with <code>/sandy:init</code> (Sandy 0.5.4 or later) has it already:</p>
 <pre>"policy": {
   ...
-  "audit_file": "./audit.jsonl"
+  "audit_file": "./audit.jsonl",
+  "audit_key_file": "./.sandy-audit-key"
 }</pre>
     <p>For a project set up earlier, add that line. The path is relative to <code>sandy.json</code> and must be inside <code>allowed_paths</code>; Sandy refuses to start otherwise, so the log can't be written outside the sandbox. A config change that the plugin picks up mid-session keeps writing to the same file, under a new <code>session</code> id.</p>
 
     <h2>What a run records</h2>
-    <p>This is the real log from Sandy's demo request, which asks for one allowed tool, <code>read_deals</code>, and one that isn't allowed, <code>export_all</code>. Six events, in order:</p>
+    <p>This is the real log from Sandy's demo request, which asks for one allowed tool, <code>read_deals</code>, and one that isn't allowed, <code>export_all</code>. Seven events, in order:</p>
 <pre><span class="p">$ </span>jq -r '.type' audit.jsonl
+audit_key             <span class="c"># which key the argument hashes use</span>
 session_start
 orchestrator_task     <span class="c"># export_all: refused, never sent</span>
 mcp_call              <span class="c"># read_deals: sent to the server</span>
@@ -60,35 +62,37 @@ file_mutation         <span class="c"># the report it wrote</span>
 session_end</pre>
     <p>Each event has the same envelope: a <code>session</code> id shared by the whole run, a <code>seq</code> number that counts up with no gaps, a timestamp, a <code>type</code> and its <code>data</code>. Here is the call that reached the server:</p>
 <pre>{
-  "session": "f6b33ea6-774f-45a5-8a26-84025928b17e",
-  "seq": 3,
-  "at": "2026-12-12T01:11:14.977Z",
+  "session": "ce033755-ffc8-4def-84f7-c576570ce6bc",
+  "seq": 4,
+  "at": "2026-12-12T03:22:11.296Z",
   "type": "mcp_call",
   "data": {
     "server": "demo",
     "tool": "read_deals",
-    "argsHash": "00145a1d9cb48579f5cd8656869579f7d2bcd11795144de3df3a7a8e35364ffd",
+    "argsHash": "63bc7e4f2e5259e41b9c001c888742ee8c1e1d1c3f8847df5bc50652b159d1fb",
     "durationMs": 8,
     "outcome": "ok"
   }
 }</pre>
-    <p>The arguments themselves aren't there, and neither is the data the server sent back. Only the hash of the arguments is kept.</p>
+    <p>The arguments themselves aren't there, and neither is the data the server sent back. Only a keyed hash of the arguments is kept.</p>
 
     <h2>Check a hash</h2>
-    <p>The hash lets you prove what a call was asked without the log holding the value. <code>argsHash</code> is the SHA-256 of the arguments as compact JSON, with object keys in sorted order. To check that this call asked for the EMEA region:</p>
-<pre><span class="p">$ </span>printf '%s' '{"region":"emea"}' | sha256sum
-00145a1d9cb48579f5cd8656869579f7d2bcd11795144de3df3a7a8e35364ffd  -</pre>
-    <p>It matches. With nested arguments, sort the keys at every level and leave out all spaces; <code>jq -cS</code> does both: <code>jq -cS . args.json | tr -d '\n' | sha256sum</code>.</p>
+    <p>The hash lets you prove what a call was asked without the log holding the value. <code>argsHash</code> is an HMAC-SHA256 of the arguments as compact JSON with object keys in sorted order, keyed with your project's audit key. Sandy creates that key, <code>.sandy-audit-key</code> next to <code>sandy.json</code>, the first time it runs, and <code>sandy init</code> adds it to <code>.gitignore</code>. To check that this call asked for the EMEA region:</p>
+<pre><span class="p">$ </span>printf '%s' '{"region":"emea"}' | openssl dgst -sha256 -hmac "$(cat .sandy-audit-key)"
+SHA2-256(stdin)= 63bc7e4f2e5259e41b9c001c888742ee8c1e1d1c3f8847df5bc50652b159d1fb</pre>
+    <p>It matches. With nested arguments, sort the keys at every level and leave out all spaces; <code>jq -cS</code> does both: <code>jq -cS . args.json | tr -d '\n' | openssl dgst -sha256 -hmac "$(cat .sandy-audit-key)"</code>.</p>
+    <h3>Why the hash is keyed</h3>
+    <p>A plain SHA-256 of <code>{"region":"emea"}</code> is the same for everyone, so anyone holding a log or a report could hash likely values (regions, IDs, names, dates) until one matched. With the key, only someone who has it can test a guess. So you can share an audit log or a report, but not the key. The log's <code>audit_key</code> event and every <code>session_start</code> name the key by a public ID (<code>keyId</code>), never the key itself. If Sandy can't save the key, for example in a read-only folder, it uses one for that session only and says so in <code>audit_key</code>: those hashes are just as hard to guess, but nobody can check them later. Versions before 0.6.0 used a plain SHA-256; see <a href="https://github.com/techeretic/sandy/issues/136">#136</a>.</p>
 
     <h2>Useful questions, answered with jq</h2>
     <h3>What was refused?</h3>
 <pre><span class="p">$ </span>jq -c 'select(.type == "orchestrator_task" and .data.outcome == "error")
         | {at, tool: "\(.data.server)/\(.data.tool)", error: .data.error}' audit.jsonl
-{"at":"2026-12-12T01:11:14.969Z","tool":"demo/export_all","error":"tool \"export_all\" is not in the allowlist for server \"demo\""}</pre>
+{"at":"2026-12-12T03:22:11.287Z","tool":"demo/export_all","error":"tool \"export_all\" is not in the allowlist for server \"demo\""}</pre>
     <h3>Every call that reached a server</h3>
 <pre><span class="p">$ </span>jq -r 'select(.type == "mcp_call")
         | [.at, .data.server, .data.tool, .data.outcome, .data.durationMs] | @tsv' audit.jsonl
-2026-12-12T01:11:14.977Z	demo	read_deals	ok	8</pre>
+2026-12-12T03:22:11.296Z	demo	read_deals	ok	8</pre>
     <h3>Anything that tried to leave</h3>
 <pre><span class="p">$ </span>jq -c 'select(.type == "egress_blocked")' audit.jsonl</pre>
     <p>Each <code>egress_blocked</code> event names the URL that was refused and why: a host that isn't on <code>allowed_network</code>, a redirect to one, or a scheme other than http or https.</p>
@@ -96,7 +100,8 @@ session_end</pre>
     <h2>Every event type</h2>
     <div class="table-wrap"><table>
       <tr><th>Event</th><th>When it's written</th></tr>
-      <tr><td><code>session_start</code>, <code>session_end</code></td><td>Each run: its goal and number of tasks; then claims, gaps, the report path, and any reason the report wasn't written.</td></tr>
+      <tr><td><code>audit_key</code></td><td>Each session: the argument hash's algorithm and the key's public ID, where the key is kept, and whether it was just created. Never the key.</td></tr>
+      <tr><td><code>session_start</code>, <code>session_end</code></td><td>Each run: its goal, number of tasks and the hash key's ID; then claims, gaps, the report path, and any reason the report wasn't written.</td></tr>
       <tr><td><code>orchestrator_task</code></td><td>Each gather task, including ones refused before any call.</td></tr>
       <tr><td><code>mcp_call</code></td><td>Each request that reached an MCP server: server, tool, argument hash, duration, outcome.</td></tr>
       <tr><td><code>egress_blocked</code></td><td>A connection the network allowlist refused, including a redirect hop.</td></tr>
@@ -113,7 +118,7 @@ session_end</pre>
 
     <h2>What is never logged</h2>
     <ul>
-      <li><strong>Call arguments.</strong> Only their hash.</li>
+      <li><strong>Call arguments.</strong> Only a hash keyed with your project's audit key, so it can't be matched against guesses without the key.</li>
       <li><strong>What a server returns.</strong> The data stays in the report, inside your sandbox folder.</li>
       <li><strong>Secrets.</strong> Tokens are environment references that Sandy resolves at the moment of use and never stores.</li>
     </ul>

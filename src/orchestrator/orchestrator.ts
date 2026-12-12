@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { canonicalize, createArgsHasher, randomAuditKey, ARGS_HASH_ALG, type ArgsHasher } from "../audit/args-hash.js";
 import type { McpClientManager } from "../mcp/manager.js";
 import { McpCallError } from "../mcp/types.js";
 import type { AuditLogger } from "../audit/logger.js";
@@ -66,7 +66,7 @@ export interface Claim {
     task: string;
     server: string;
     tool: string;
-    /** sha256 of the canonicalized args that produced this claim. */
+    /** HMAC-SHA256 (keyed with the audit key, issue #136) of the canonicalized args that produced this claim. */
     argsHash: string;
     at: string;
   };
@@ -172,22 +172,18 @@ export interface OrchestratorOptions {
    * that has not opted into write-back can never write.
    */
   writeGate?: WriteApprovalGate;
-}
-
-function canonicalize(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
-  const keys = Object.keys(value as Record<string, unknown>).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize((value as Record<string, unknown>)[k])}`).join(",")}}`;
-}
-
-function hashOf(args: Record<string, unknown>): string {
-  return createHash("sha256").update(canonicalize(args)).digest("hex");
+  /**
+   * Keyed hash of a call's arguments for the audit log and report provenance
+   * (issue #136). Default: a random key for this orchestrator alone.
+   */
+  argsHasher?: ArgsHasher;
+  /** Public name of the key behind `argsHasher`, recorded in `session_start`. */
+  argsHashKeyId?: string;
 }
 
 /**
  * The identity of a tool call for de-duplication (issue #19): the same server,
- * tool, and (canonicalized) args — the same canonical form as `hashOf`. The
+ * tool, and (canonicalized) args — the same canonical form the args hash uses. The
  * multi-round loop uses it to refuse re-gathering what an earlier round already
  * gathered (a replan that only re-proposes known calls is "nothing new").
  */
@@ -234,6 +230,8 @@ export class Orchestrator {
   private readonly writeReport: ((content: string, file: string) => Promise<string>) | null;
   private readonly writeBinaryReport: ((bytes: Buffer, file: string) => Promise<string>) | null;
   private readonly writeGate: WriteApprovalGate;
+  private readonly argsHasher: ArgsHasher;
+  private readonly argsHashKeyId: string | undefined;
 
   constructor(options: OrchestratorOptions) {
     this.manager = options.manager;
@@ -249,6 +247,8 @@ export class Orchestrator {
     // Fail closed: a deployment that has not supplied a gate refuses every
     // write (the v1 read-and-report default, Q6).
     this.writeGate = options.writeGate ?? new ReadOnlyGate();
+    this.argsHasher = options.argsHasher ?? createArgsHasher(randomAuditKey());
+    this.argsHashKeyId = options.argsHashKeyId;
   }
 
   /** The current progress sink (Q4). */
@@ -266,7 +266,11 @@ export class Orchestrator {
   }
 
   async run(request: OrchestratorRequest): Promise<OrchestratorResult> {
-    this.audit.append("session_start", { goal: request.goal, tasks: request.gather.length });
+    this.audit.append("session_start", {
+      goal: request.goal,
+      tasks: request.gather.length,
+      argsHash: { alg: ARGS_HASH_ALG, ...(this.argsHashKeyId ? { keyId: this.argsHashKeyId } : { keyId: "session-only" }) },
+    });
 
     const claims: Claim[] = [];
     const gaps: Gap[] = [];
@@ -415,7 +419,7 @@ export class Orchestrator {
         approver: decision.approval.approver,
       });
       const started = Date.now();
-      const argsHash = hashOf(task.args);
+      const argsHash = await this.argsHasher(task.args);
       try {
         const result = await this.manager.callTool(task.server, task.tool, task.args);
         this.audit.append("orchestrator_task", {
@@ -479,7 +483,7 @@ export class Orchestrator {
         this.onProgress({ type: "task-started", task: task.id, server: task.server, tool: task.tool });
         const started = Date.now();
         const at = new Date().toISOString();
-        const argsHash = hashOf(task.args);
+        const argsHash = await this.argsHasher(task.args);
         try {
           const result = await this.manager.callTool(task.server, task.tool, task.args);
           this.audit.append("orchestrator_task", {

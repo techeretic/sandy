@@ -244,6 +244,7 @@ const policySchema = z
      * Unset: the log is kept in memory only (and lost when the session ends).
      */
     audit_file: z.string().min(1).optional(),
+    audit_key_file: z.string().min(1).optional(),
     ignore_patterns: z.array(z.string().min(1)).default([]),
     /**
      * Write-approval TTL (issue #16 v2): how long a per-write approval is

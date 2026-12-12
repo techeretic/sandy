@@ -422,6 +422,8 @@ function formatInitText(r: InitResult): string {
   for (const f of r.written) lines.push(`  wrote:   ${f}`);
   lines.push(`  runtime: ${r.runtime} (${how})`);
   lines.push(`  root:    ${r.workingRoot} (the only folder Sandy may read or write)`);
+  const ignored = { created: "created .gitignore with it", updated: "added it to .gitignore", unchanged: "already in .gitignore" }[r.gitignore];
+  lines.push(`  key:     .sandy-audit-key is made on first run and keys the argument hashes; keep it private (${ignored})`);
   lines.push("");
   lines.push("Next, from inside the sandbox:");
   lines.push(`  ${CLI_NAME} check                 is the boundary real, is the demo server up?`);

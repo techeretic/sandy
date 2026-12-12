@@ -63,7 +63,7 @@ export function renderXlsxReport(input: RenderReportInput): Buffer {
   sheets.push({
     name: "Provenance",
     rows: [
-      ["Ref", "Server", "Tool", "Args (sha256)", "At"],
+      ["Ref", "Server", "Tool", "Args (HMAC-SHA256)", "At"],
       ...input.claims.map((claim: Claim) => [
         String(claim.ref),
         claim.source.server,

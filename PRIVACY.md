@@ -5,7 +5,7 @@ Sandy is software you run yourself. It has no service of its own: it collects no
 **What Sandy stores, and where.** Everything stays in the folder you run it in, on your machine:
 
 - `sandy.json` and the MCP server manifest it points at, which you write (or `sandy init` writes for you).
-- The audit log. For every MCP call it records the server, the tool, a hash of the arguments, how long it took and the outcome; never the arguments or the data returned. Turning on `policy.audit_payload_logging` adds one thing: the prompt and completion of each call to the local model (standalone mode). Those can quote data your MCP servers returned, so treat the log like that data. It is written to the file `policy.audit_file` names (`./audit.jsonl` in a config from `sandy init`), inside your project, or kept in memory only if that is unset.
+- The audit log. For every MCP call it records the server, the tool, a hash of the arguments, how long it took and the outcome; never the arguments or the data returned. The hash is keyed with a secret in `.sandy-audit-key`, next to your `sandy.json`, so nobody without that file can test guesses against it; keep that file private (`sandy init` adds it to `.gitignore`). Turning on `policy.audit_payload_logging` adds one thing: the prompt and completion of each call to the local model (standalone mode). Those can quote data your MCP servers returned, so treat the log like that data. It is written to the file `policy.audit_file` names (`./audit.jsonl` in a config from `sandy init`), inside your project, or kept in memory only if that is unset.
 - Reports, written where your config says (`./reports` by default).
 
 Nothing is kept anywhere else, and deleting those files removes it. Sandy has no account and nothing to sign in to.
