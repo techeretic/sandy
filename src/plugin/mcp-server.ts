@@ -40,7 +40,7 @@ export interface SandyMcpServerOptions {
 }
 
 /** Sandy's MCP identity (scripts/set-version.mjs keeps the version in step). */
-const SERVER_INFO = { name: "sandy", version: "0.5.3" };
+const SERVER_INFO = { name: "sandy", version: "0.5.4" };
 
 
 // Wrap a host-facing handler so its result is JSON-encoded into an MCP text
@@ -409,11 +409,25 @@ export async function startSandySetupServer(
     ),
   );
 
-  server.server.onclose = () => {
-    void live?.close();
-  };
+  closeSessionWithServer(server, () => live?.close());
   await server.connect(transport);
   return server;
+}
+
+/**
+ * Closing the server closes the session too, and waits for it, so the audit log
+ * is flushed before `close()` resolves (#129). A transport that closes on its
+ * own (the client went away) still closes the session.
+ */
+function closeSessionWithServer(server: McpServer, closeSession: () => Promise<void> | undefined): void {
+  server.server.onclose = () => {
+    void closeSession();
+  };
+  const closeServer = server.close.bind(server);
+  server.close = async () => {
+    await closeServer();
+    await closeSession();
+  };
 }
 
 /**
@@ -457,9 +471,7 @@ async function startConfiguredServer(
   const live = await LiveSession.open(configPath, options);
   const server = new McpServer(SERVER_INFO);
   registerSandyTools(server, live);
-  server.server.onclose = () => {
-    void live.close();
-  };
+  closeSessionWithServer(server, () => live.close());
   await server.connect(transport);
   return server;
 }

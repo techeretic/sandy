@@ -238,6 +238,12 @@ const policySchema = z
     undo_depth: z.number().int().nonnegative().default(0),
     dry_run_default: z.boolean().default(false),
     audit_payload_logging: z.boolean().default(false),
+    /**
+     * Where the audit log is written (#129), relative to sandy.json's folder.
+     * Must resolve inside `sandbox.allowed_paths`. An explicit `--audit` wins.
+     * Unset: the log is kept in memory only (and lost when the session ends).
+     */
+    audit_file: z.string().min(1).optional(),
     ignore_patterns: z.array(z.string().min(1)).default([]),
     /**
      * Write-approval TTL (issue #16 v2): how long a per-write approval is

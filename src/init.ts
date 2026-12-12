@@ -86,6 +86,7 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     policy: {
       confirmation_required: ["delete", "overwrite"],
       audit_payload_logging: false,
+      audit_file: "./audit.jsonl",
       ignore_patterns: ["node_modules/", ".git/", "*.env"],
     },
     preferences: { default_report_format: "markdown" },

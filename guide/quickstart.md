@@ -54,6 +54,7 @@ Create `sandy.json` (a template is in [`config/sandy.json`](../config/sandy.json
     "undo_depth": 10,
     "dry_run_default": false,
     "audit_payload_logging": false,
+    "audit_file": "./audit.jsonl",
     "ignore_patterns": ["node_modules/", ".git/", "*.env"]
   },
   "preferences": { "default_report_format": "markdown" }

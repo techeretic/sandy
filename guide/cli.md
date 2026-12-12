@@ -26,7 +26,7 @@ sandy <verb> [options]
 | Flag | Description |
 |------|-------------|
 | `-c, --config <path>` | Path to `sandy.json`. Default: `$SANDY_CONFIG`, then `./sandy.json`. |
-| `-o, --audit <path>` | Write the append-only JSONL audit log to `<path>`. Default: in-memory only. |
+| `-o, --audit <path>` | Write the append-only JSONL audit log to `<path>`. Default: `policy.audit_file` if set, otherwise in-memory only. Works for `sandy mcp` / `sandy-mcp` over stdio too. |
 | `--port <n>` | (serve) Loopback port. `0` = pick a free one (default). |
 | `--json` | Print machine-readable JSON on stdout. |
 | `--no-progress` | Disable streaming progress on stderr. |

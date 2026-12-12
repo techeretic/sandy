@@ -164,8 +164,14 @@ export class LiveSession {
     }
   }
 
-  async close(): Promise<void> {
-    this.current.retired = true;
-    await this.current.cache.closeAll();
+  private closing: Promise<void> | undefined;
+
+  /** Close the session: MCP children, then the audit log is flushed. Idempotent. */
+  close(): Promise<void> {
+    this.closing ??= (async () => {
+      this.current.retired = true;
+      await this.current.cache.closeAll();
+    })();
+    return this.closing;
   }
 }
