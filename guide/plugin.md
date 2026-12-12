@@ -52,9 +52,9 @@ Git repo + copy, no registry dependency — deliberate for locked-down environme
 ```bash
 git clone https://github.com/techeretic/sandy.git sandy && cd sandy
 npm ci          # also builds dist/ (prepare)
-./plugin/install.sh --dir ~/.claude/plugins        # Claude Code (default)
+./scripts/install-plugin.sh --dir ~/.claude/plugins        # Claude Code (default)
 # or, for a Codex config dir:
-./plugin/install.sh --host codex --dir <your-codex-plugin-dir>
+./scripts/install-plugin.sh --host codex --dir <your-codex-plugin-dir>
 ```
 
 With the npm package installed (`npm install -g @pshetye/sandy`), the same stdio server is also a command — `sandy-mcp [sandy.json]` (or `$SANDY_CONFIG`, default `./sandy.json`) — for any other MCP host.

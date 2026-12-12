@@ -11,7 +11,7 @@
     {
       "name": "sandy",
       "source": "./plugin",
-      "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log. Needs Docker.",
+      "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no connections to endpoints you haven't declared, and an audit log of every call. Needs Docker.",
       "version": "0.5.4",
       "author": {
         "name": "techeretic"
