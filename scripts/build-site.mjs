@@ -16,7 +16,6 @@ export const SITE_ASSETS = {
   "docs/assets/readme/sandy-run.png": "assets/sandy-run.png",
   "docs/assets/readme/report.png": "assets/report.png",
   "docs/assets/icon-256.png": "assets/icon-256.png",
-  "docs/assets/social-preview.png": "assets/social-preview.png",
 };
 
 export function buildSite(outDir) {
