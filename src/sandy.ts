@@ -117,6 +117,8 @@ export interface SandyCheckReport {
     summary: string;
     allowedPaths: string[];
     allowedNetwork: string[];
+    /** Stdio MCP servers and the sandbox's own network (#131); absent with none. */
+    stdioNetwork?: import("./sandbox/capabilities.js").StdioNetworkNote;
   };
   mcp: {
     /** Servers that connected. */
@@ -370,6 +372,7 @@ export async function createSandy(deps: SandyDeps): Promise<Sandy> {
           summary: report.summary,
           allowedPaths: loaded.config.sandbox.allowed_paths,
           allowedNetwork: loaded.config.sandbox.allowed_network,
+          ...(report.stdioNetwork ? { stdioNetwork: report.stdioNetwork } : {}),
         },
         mcp: {
           connected: connectResult.ok,

@@ -1,12 +1,12 @@
 {
   "name": "sandy",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log. Sandy runs in Docker, reaches only the MCP servers you declare, and footnotes every claim in its reports to the call it came from.",
   "author": {
     "name": "techeretic",
     "url": "https://github.com/techeretic"
   },
-  "homepage": "https://github.com/techeretic/sandy#readme",
+  "homepage": "https://sandy.prathamesh.dev/",
   "documentationUrl": "https://github.com/techeretic/sandy/blob/master/guide/plugin.md",
   "supportUrl": "https://github.com/techeretic/sandy/issues",
   "privacyPolicyUrl": "https://github.com/techeretic/sandy/blob/master/PRIVACY.md",

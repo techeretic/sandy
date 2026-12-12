@@ -422,3 +422,52 @@ describe("SandboxEnforcer", () => {
     expect(enforcer.degraded).toBe(false);
   });
 });
+
+// #131: stdio MCP servers are separate processes, so allowed_network can't
+// cover their own sockets. The report says what the sandbox's network allows.
+describe("stdio MCP servers and the sandbox's network", () => {
+  const detect = (runtime: string) => () => ({ runtime, evidence: ["test"] }) as ReturnType<typeof detectRuntime>;
+  const withNetwork = (state: { interfaces: string[]; defaultRoute: boolean } | null) =>
+    SandboxEnforcer.create(sandboxConfig(), mcpManifest, {
+      detection: detect("docker"),
+      probe: { fileExists: () => true, resolveCommand: () => "/usr/bin/npx", readNetworkState: () => state },
+    });
+
+  it("warns when the sandbox has a route out (Docker's default bridge)", async () => {
+    const { report } = await withNetwork({ interfaces: ["eth0", "lo"], defaultRoute: true });
+    expect(report.stdioNetwork?.network).toBe("open");
+    expect(report.stdioNetwork?.servers).toEqual(["crm"]);
+    expect(report.stdioNetwork?.detail).toContain("can reach any host");
+    expect(report.stdioNetwork?.detail).toContain("--network none");
+    // Advisory, not a capability loss: it doesn't put Sandy in reduced mode.
+    expect(report.degraded).toBe(false);
+  });
+
+  it("says there's no network with loopback only (--network none)", async () => {
+    const { report } = await withNetwork({ interfaces: ["lo"], defaultRoute: false });
+    expect(report.stdioNetwork?.network).toBe("none");
+    expect(report.stdioNetwork?.detail).not.toContain("can reach any host");
+  });
+
+  it("tells an internal network (no default route) from an open one", async () => {
+    const { report } = await withNetwork({ interfaces: ["eth0", "lo"], defaultRoute: false });
+    expect(report.stdioNetwork?.network).toBe("local");
+  });
+
+  it("says so when it can't read the network (not Linux)", async () => {
+    const { report } = await withNetwork(null);
+    expect(report.stdioNetwork?.network).toBe("unknown");
+    expect(report.stdioNetwork?.detail).toContain("allowed_network doesn't apply");
+  });
+
+  it("adds no note when every MCP server is reached over HTTP", async () => {
+    const httpOnly: McpServersManifest = {
+      servers: [{ name: "jira", transport: "http", url: "https://jira.internal:8443/mcp", version: "1.0.0", capabilities: ["search"], allowed_tools: ["search"] }],
+    } as McpServersManifest;
+    const enforcer = await SandboxEnforcer.create(sandboxConfig(), httpOnly, {
+      detection: detect("docker"),
+      probe: { fileExists: () => true, readNetworkState: () => ({ interfaces: ["eth0", "lo"], defaultRoute: true }) },
+    });
+    expect(enforcer.report.stdioNetwork).toBeUndefined();
+  });
+});

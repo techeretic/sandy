@@ -4,6 +4,12 @@ The detailed history of what each Sandy release changed. Every version also has 
 
 This page used to be the "Status" section of the README.
 
+**v0.5.3 — Sandy says what contains your stdio servers.** All 490 tests pass.
+- **`sandy check` and `sandy.status` report the sandbox's network for stdio MCP servers (#131).** `sandbox.allowed_network` governs every connection Sandy opens, but a stdio MCP server is a separate process whose sockets are its own. A new `stdio:` line, and `sandbox.stdioNetwork` in the JSON, say whether those servers have no network (loopback only), a local network with no route out, or a default route out. The last comes with a warning and the fix: Docker `--network none` or an `--internal` network. The Claude Code plugin runs on Docker's default network, so there the warning shows. The security guide, README, quickstart, plugin listing and website no longer say Sandy "reaches only the hosts you list" without that qualifier.
+- **Sandbox detection needs more than an environment variable (#126).** `container=docker` or `WSL_DISTRO_NAME` alone no longer counts as Docker or WSL; Sandy needs a file or kernel signal. `sandy check` prints which signal it used.
+- **Docs: what the audit log keeps.** `audit_payload_logging` only adds the local model's prompt and completion. MCP call arguments are always stored as a hash, and returned data is never logged. Several docs said otherwise.
+- The npm page, MCP Registry entry and plugin listing now link to the website, https://sandy.prathamesh.dev/.
+
 **v0.5.2 — security fixes from the November and December reviews.** All 466 tests pass.
 - **Redirects can't get around the network allowlist (#66, high).** MCP traffic over HTTP or SSE was checked against `sandbox.allowed_network` only at the first URL, and `fetch` followed redirects without checking them, so an allowed server could send Sandy's requests to any host. Every redirect hop is now checked; a refused hop is logged as `egress_blocked`, and a hop to another origin drops the credentials.
 - **Imports can't slip flags into `npx`/`uvx` (#66, medium).** An MCP Registry package's name and version must be a real npm or PyPI name and an exact version, so a name like `--registry=…` is refused. The import review (`sandy import` and `sandy.import`) now shows the exact command or URL each server runs.

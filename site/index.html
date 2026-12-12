@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sandy · An AI assistant that can't leave its sandbox</title>
-<meta name="description" content="Sandy runs your MCP servers inside a sandbox it checks at startup. It calls only the tools you allow, reaches only the hosts you list, and footnotes every claim back to the call it came from.">
+<meta name="description" content="Sandy runs your MCP servers inside a sandbox it checks at startup. It calls only the tools you allow, connects only to the hosts you list, and footnotes every claim back to the call it came from.">
 <link rel="canonical" href="https://sandy.prathamesh.dev/">
 <link rel="icon" href="/assets/sandy-icon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/icon-256.png" type="image/png" sizes="256x256">
@@ -40,7 +40,7 @@
   <header class="hero" id="top">
     <div>
       <h1>An AI assistant that can't leave its <em>sandbox</em>.</h1>
-      <p class="lede">Sandy runs your MCP servers inside a sandbox it checks before it starts. It calls only the tools you allow, reaches only the hosts you list, and footnotes every claim in its reports back to the call it came from.</p>
+      <p class="lede">Sandy runs your MCP servers inside a sandbox it checks before it starts. It calls only the tools you allow, connects only to the hosts you list, and footnotes every claim in its reports back to the call it came from.</p>
 
       <div class="install">
         <div class="label">In Claude Code <button class="copy" data-copy="/plugin install sandy --marketplace techeretic/sandy&#10;/sandy:init" type="button">Copy</button></div>
@@ -112,7 +112,7 @@
       <div class="rule">
         <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
         <h3>Only the hosts you list</h3>
-        <p>Every outside interaction goes through a declared MCP server. No raw HTTP or SSH, and every redirect is checked against your allowlist too.</p>
+        <p>Sandy connects only to the MCP servers you declare. No raw HTTP or SSH, and every redirect is checked against your allowlist too. Local (stdio) servers are separate programs, so the sandbox's own network contains them, and <code>sandy check</code> tells you if they have a route out.</p>
       </div>
       <div class="rule">
         <div class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></div>
