@@ -1,6 +1,6 @@
 # Sandy for Claude Code
 
-Sandy runs and tests MCP servers inside a real sandbox. You declare which MCP servers Sandy may start and which of their tools it may call; it refuses everything else, connects to no endpoint you haven't listed, and keeps an audit log of every call. Local (stdio) MCP servers are separate programs that use the container's network, which in this plugin is Docker's default; `sandy.status` tells you when they have a route out. Its reports footnote each claim to the call it came from, and anything it couldn't get is reported as a gap, never filled in.
+Sandy runs and tests MCP servers inside a real sandbox. You declare which MCP servers Sandy may start and which of their tools it may call; it refuses everything else, connects to no endpoint you haven't listed, and writes an audit log of every call to `audit.jsonl` in your project. Local (stdio) MCP servers are separate programs that use the container's network, which in this plugin is Docker's default; `sandy.status` tells you when they have a route out. Its reports footnote each claim to the call it came from, and anything it couldn't get is reported as a gap, never filled in.
 
 Use it to try an MCP server before you trust it, to check what a server's tools really return, or to gather facts from internal systems with a record of where each one came from.
 

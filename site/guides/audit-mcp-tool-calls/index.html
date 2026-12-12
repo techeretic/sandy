@@ -37,8 +37,14 @@
     <h2>Turn it on</h2>
     <p>Give any Sandy command an audit file with <code>--audit</code> (or <code>-o</code>). Sandy appends one JSON object per line, and never rewrites what's already there:</p>
 <pre><span class="p">$ </span>sandy run demo-request.json --config sandy.json --audit audit.jsonl</pre>
-    <p>The same flag works for <code>sandy check</code>, <code>sandy ask</code> and <code>sandy serve</code>, and for <code>sandy-mcp --http</code> when an MCP client connects over HTTP. A running <code>sandy serve</code> also returns the log at <code>GET /audit</code>.</p>
-    <div class="callout"><p><strong>The Claude Code plugin keeps its log in memory for now.</strong> Over stdio, <code>sandy-mcp</code> doesn't write the log to a file yet, so it's gone when the session ends. Writing it to a file is <a href="https://github.com/techeretic/sandy/issues/129">issue #129</a>. Until then, use the CLI or HTTP mode when you need a lasting record.</p></div>
+    <p>The same flag works for <code>sandy check</code>, <code>sandy ask</code>, <code>sandy serve</code> and <code>sandy-mcp</code>. A running <code>sandy serve</code> also returns the log at <code>GET /audit</code>.</p>
+    <h3>In the Claude Code plugin</h3>
+    <p>The plugin writes its log to the file <code>policy.audit_file</code> names in <code>sandy.json</code>. A project set up with <code>/sandy:init</code> (Sandy 0.5.4 or later) has it already:</p>
+<pre>"policy": {
+  ...
+  "audit_file": "./audit.jsonl"
+}</pre>
+    <p>For a project set up earlier, add that line. The path is relative to <code>sandy.json</code> and must be inside <code>allowed_paths</code>; Sandy refuses to start otherwise, so the log can't be written outside the sandbox. A config change that the plugin picks up mid-session keeps writing to the same file, under a new <code>session</code> id.</p>
 
     <h2>What a run records</h2>
     <p>This is the real log from Sandy's demo request, which asks for one allowed tool, <code>read_deals</code>, and one that isn't allowed, <code>export_all</code>. Six events, in order:</p>
@@ -112,9 +118,10 @@ session_end</pre>
 
     <div class="cta">
       <h2>Install Sandy</h2>
-      <p>The CLI, for runs with a lasting audit log (needs Node 22 and a sandbox):</p>
-<pre>npm install -g @pshetye/sandy</pre>
-      <p>Or in Claude Code: <code>/plugin install sandy --marketplace techeretic/sandy</code>. Other MCP clients: <a href="/#install">see the install options</a>.</p>
+      <p>In Claude Code (needs Docker):</p>
+<pre>/plugin install sandy --marketplace techeretic/sandy
+/sandy:init</pre>
+      <p>Or the CLI: <code>npm install -g @pshetye/sandy</code>. Other MCP clients: <a href="/#install">see the install options</a>.</p>
     </div>
 
     <div class="more-guides">

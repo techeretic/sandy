@@ -1,5 +1,7 @@
 import { cpus } from "node:os";
+import path from "node:path";
 import {
+  ConfigError,
   loadSandyConfig,
   SecretResolver,
   type LoadedConfig,
@@ -9,6 +11,7 @@ import {
   type SandboxEnforcerOptions,
 } from "./sandbox/enforcer.js";
 import { NetworkGuard } from "./sandbox/network.js";
+import { SandboxViolationError } from "./sandbox/confinement.js";
 import {
   InMemoryAuditLogger,
   JsonlAuditLogger,
@@ -193,6 +196,30 @@ export interface Sandy {
 }
 
 /**
+ * `policy.audit_file` (#129), resolved against sandy.json's folder and confined
+ * to the sandbox's roots: the log is the sandbox's record, so it lives inside
+ * the sandbox. A path outside them refuses to start (fail-closed), naming why.
+ */
+async function configuredAuditFile(
+  loaded: Awaited<ReturnType<typeof loadSandyConfig>>,
+  enforcer: SandboxEnforcer,
+): Promise<string | undefined> {
+  const declared = loaded.config.policy.audit_file;
+  if (declared === undefined) return undefined;
+  const lexical = path.isAbsolute(declared) ? declared : path.resolve(loaded.configDir, declared);
+  try {
+    return await enforcer.paths.resolve(lexical);
+  } catch (err) {
+    if (err instanceof SandboxViolationError) {
+      throw new ConfigError(
+        `policy.audit_file "${declared}" must be inside sandbox.allowed_paths (${err.message}). Refusing to start (fail-closed).`,
+      );
+    }
+    throw err;
+  }
+}
+
+/**
  * Compose the modules into a runnable Sandy (the startup sequence).
  *
  * Fail-closed contract:
@@ -218,8 +245,9 @@ export async function createSandy(deps: SandyDeps): Promise<Sandy> {
 
   // 3. Audit log (AU-01/02). Payload logging is opt-in and centralized here.
   const payloadLogging = deps.auditPayloadLogging ?? loaded.config.policy.audit_payload_logging;
-  const audit: AuditLogger = deps.auditFile
-    ? new JsonlAuditLogger(deps.auditFile, { auditPayloadLogging: payloadLogging })
+  const auditFile = deps.auditFile ?? (await configuredAuditFile(loaded, enforcer));
+  const audit: AuditLogger = auditFile
+    ? new JsonlAuditLogger(auditFile, { auditPayloadLogging: payloadLogging })
     : new InMemoryAuditLogger({ auditPayloadLogging: payloadLogging });
 
   // Reduced mode is an audited fact, never a silent state (SB-04).

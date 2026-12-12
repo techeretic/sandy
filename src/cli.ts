@@ -696,7 +696,11 @@ async function runMcp(args: ParsedArgs, overrides: Partial<SandyDeps> = {}): Pro
   const configPath = resolveConfigPath(args.configPath);
   const { startSandyMcpServer, startSandyMcpHttpServer } = await import("./plugin/mcp-server.js");
   if (args.mcpHttp === undefined) {
-    await startSandyMcpServer(configPath);
+    // -o works over stdio too (#129): it used to be accepted and dropped.
+    await startSandyMcpServer(configPath, undefined, {
+      ...overrides,
+      ...(args.auditFile ? { auditFile: args.auditFile } : {}),
+    });
     return EXIT.ok; // stdio keeps the process alive until the host closes it
   }
   const { parseHttpAddress } = await import("./plugin/mcp-http.js");

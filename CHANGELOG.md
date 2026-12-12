@@ -4,6 +4,12 @@ The detailed history of what each Sandy release changed. Every version also has 
 
 This page used to be the "Status" section of the README.
 
+**v0.5.4 — the plugin keeps its audit log.** All 494 tests pass.
+- **A lasting audit log in every mode (#129).** New `policy.audit_file` names the JSONL log file, relative to `sandy.json` and confined to `sandbox.allowed_paths` (a path outside them refuses to start). `sandy init` and `/sandy:init` set `./audit.jsonl`. Before, the Claude Code plugin kept its log in memory only, so it was lost when the session ended. For a project set up earlier, add `"audit_file": "./audit.jsonl"` to `policy`. An explicit `--audit`/`-o` still wins.
+- **`sandy-mcp -o` works over stdio.** It was accepted and silently ignored unless `--http` was given.
+- **The log is flushed before the server's close finishes.** Closing the plugin server used to start closing the session without waiting, so the last events could be lost if the process exited first. A config reload keeps appending to the same file, under a new session id.
+- PRIVACY.md no longer says outbound network is limited to the listed endpoints without the stdio qualifier from #131.
+
 **v0.5.3 — Sandy says what contains your stdio servers.** All 490 tests pass.
 - **`sandy check` and `sandy.status` report the sandbox's network for stdio MCP servers (#131).** `sandbox.allowed_network` governs every connection Sandy opens, but a stdio MCP server is a separate process whose sockets are its own. A new `stdio:` line, and `sandbox.stdioNetwork` in the JSON, say whether those servers have no network (loopback only), a local network with no route out, or a default route out. The last comes with a warning and the fix: Docker `--network none` or an `--internal` network. The Claude Code plugin runs on Docker's default network, so there the warning shows. The security guide, README, quickstart, plugin listing and website no longer say Sandy "reaches only the hosts you list" without that qualifier.
 - **Sandbox detection needs more than an environment variable (#126).** `container=docker` or `WSL_DISTRO_NAME` alone no longer counts as Docker or WSL; Sandy needs a file or kernel signal. `sandy check` prints which signal it used.
