@@ -1,7 +1,7 @@
 {
   "name": "sandy",
   "version": "0.5.4",
-  "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no egress, full audit log. Sandy runs in Docker, reaches only the MCP servers you declare, and footnotes every claim in its reports to the call it came from.",
+  "description": "Run and test MCP servers inside a real sandbox: allowlisted tools, no connections to endpoints you haven't declared, and an audit log of every call. Sandy runs in Docker and footnotes every claim in its reports to the call it came from.",
   "author": {
     "name": "techeretic",
     "url": "https://github.com/techeretic"
@@ -30,7 +30,10 @@
   },
   "mcpServers": {
     "sandy": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/sandy-docker.sh"
+      "command": "sh",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/sandy-docker.sh"
+      ]
     }
   }
 }

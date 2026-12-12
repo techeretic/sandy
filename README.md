@@ -171,7 +171,7 @@ The [quickstart](guide/quickstart.md) walks through a first config, and [configu
 
 | Mode | Who does the thinking | How you start it |
 |------|------------------------|------------------|
-| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as `sandy.*` tools, and picks up config changes without a reconnect. | `/plugin install sandy --marketplace techeretic/sandy`, which runs `sandy-mcp` in Docker; or `./plugin/install.sh` where the host is already sandboxed. [Plugin guide](guide/plugin.md) |
+| **Plugin** | The host model in Claude Code or Codex. Sandy does the sandboxed work as `sandy.*` tools, and picks up config changes without a reconnect. | `/plugin install sandy --marketplace techeretic/sandy`, which runs `sandy-mcp` in Docker; or `./scripts/install-plugin.sh` where the host is already sandboxed. [Plugin guide](guide/plugin.md) |
 | **Standalone** | A small local model (Qwen3-4B) that runs inside the sandbox on loopback, for air-gapped use. | `bash scripts/provision-model.sh`, then `sandy ask "..."` or `sandy serve`. [Standalone guide](guide/standalone.md) |
 | **Over HTTP** | Any MCP client that can't spawn a process, such as a browser page. | `sandy-mcp sandy.json --http 127.0.0.1:7801 --allow-origin <origin>`. [Details](guide/plugin.md#over-http-browser-and-remote-process-clients) |
 

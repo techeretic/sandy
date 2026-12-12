@@ -52,7 +52,7 @@ src/
   standalone/         the autonomous loop (ask) + loopback-only REST API (serve)
   plugin/             the Claude Code / Codex MCP server (sandy.* tools)
 bin/sandy.js          the CLI entry point
-plugin/               plugin manifest + install.sh
+plugin/               plugin manifest, launcher, /sandy:init command (scripts/install-plugin.sh: manual install)
 scripts/provision-model.sh   model + runtime provisioning (out-of-band)
 config/               annotated example configs
 conformance/          egress + sandbox-matrix harnesses
